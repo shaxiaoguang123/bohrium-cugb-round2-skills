@@ -2,6 +2,9 @@
 name: graphical-abstract
 description: 把论文证据压缩为单页可编辑图形摘要并保留来源映射。
 ---
+## 单页主张与证据组合
+python /skills/weekly-skill/abstract.py abstract.json OUT 输出一页 SVG/PDF/PNG 及 panel-map.json。输入 title 与 question、method、result、conclusion 四项，各含 text、source，可选 heading。method.steps 可给最多四个有定位的步骤 {label,source}；result.series 可写 {"csv":"summary.csv","category":"group","value":"estimate","ylabel":"Error (mm)"}。结果栏从表格真实读取独立类别的估计值，SVG 图元携带记录号，可复算、更换数据重绘。不适合柱图或需误差线时改用原论文图或相应统计编码；没有数据时保留有证据的文字结果。按期刊最终宽度检查换行，长文案先压缩，禁止删科学限定词。
+
 先写一条有条件的核心主张，再从论文挑一项直接支持它的结果。按问题→实际方法→关键结果→有边界的结论形成单页阅读顺序，用相同对象在各面板重复出现建立联系。方法示意与定量结果用不同图形语法；只有真实数据才画坐标、点或误差。每个核心数字保留比较对象、单位、样本范围和原图号。复杂面板可分别绘成 SVG 后以独立 group 合并，统一字号、色板、图例、页边距。缩小到期刊目标宽度检查四个环节能否辨认，删掉重复文字而保留科学限定。
 
 ## 执行与回读
@@ -11,3 +14,5 @@ description: 把论文证据压缩为单页可编辑图形摘要并保留来源�
 
 最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
 原 SVG 可按稳定 ID 局部改动：python /skills/weekly-skill/svg_edit.py original.svg edits.json revised.svg。edits 为数组，每项给 id、field、old、new；如示意 [{"id":"caption","field":"text","old":"Panel A","new":"Panel B"}]。值必须与原稿一致。完成后重新渲染 revised.svg 而非沿用旧预览，核对未修改对象及改动记录。
+
+独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。

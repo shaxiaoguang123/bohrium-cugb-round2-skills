@@ -2,6 +2,9 @@
 name: scientific-schematic
 description: 生成或定点修改可编辑科研流程、结构及概念示意图。
 ---
+## 无坐标的分支与汇合流程
+从原文录入有向关系后运行 python /skills/weekly-skill/layers.py graph.json OUT。graph 与下方 nodes/edges 示例相同，可省 xy；每个对象及每条边均有 source。因果回路只在文中有依据时标 feedback=true；遗漏的环会触发 CycleError，回查原文再继续。脚本按最长前驱路径分层，把同层支路分行，自动扩大画布，交付 placed.json 和可编辑 SVG、PDF、PNG。编辑给定源图时仍走局部编辑流程。
+
 先判定流程、空间结构或概念关系。流程图以真实先后和分支条件定方向；结构图以截面/尺度和层级定位；概念图把归属、相关与因果用不同连线和图例表示。先列节点及边清单，分别记录对象、源定位、方向、数量、必要尺寸、单位和不确定性。无比例依据时标非按比例。把标签放在独立文本层，连接线在节点后方；由末端反查每条箭头的起点、终点及来源。局部修改只调整点名的节点、关系或样式，对比前后文本与连线拓扑。
 
 ## 执行与回读
@@ -11,3 +14,5 @@ description: 生成或定点修改可编辑科研流程、结构及概念示意�
 
 最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
 原 SVG 可按稳定 ID 局部改动：python /skills/weekly-skill/svg_edit.py original.svg edits.json revised.svg。edits 为数组，每项给 id、field、old、new；如示意 [{"id":"caption","field":"text","old":"Panel A","new":"Panel B"}]。值必须与原稿一致。完成后重新渲染 revised.svg 而非沿用旧预览，核对未修改对象及改动记录。
+
+独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。

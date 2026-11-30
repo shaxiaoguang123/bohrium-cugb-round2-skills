@@ -2,6 +2,9 @@
 name: apparatus-and-route
 description: 将已给实验装置或技术路线转成可编辑的部件、接口与阶段图。
 ---
+## 有接口的装置图
+普通设备按真实部件及接口建模，python /skills/weekly-skill/ports.py layout.json OUT。components 每项含 id、label、source、box=[左,底,宽,高]（0–1）与 ports，如 {"id":"out","side":"R","offset":0.5,"kind":"signal","direction":"out"}。connections 每项含 id、from、to（如 sensor.out、meter.in）、source，可用 via 指定折点避开部件。物料、能量、信号各有独立线型。查看 ports-map.json 核对每个连接的实际折线、来源、接口方向和未接端口；开放端有明确依据时写 open_reason。无资料说明的管路不补线。
+
 先区分装置空间图与方法路线图。装置以部件清单、已有接口标签与位置作依据，逐端记录物料、信号或能量流，不从物理邻近推断管路。缺尺寸标非按比例，未给接口保留问号。路线按实际输入、阶段、分支条件、输出和回退组织，区分并行与串行，阶段编号与原文一致。用不同线型和端点而非仅颜色区分流向，图例逐项配对。验收时逐件计数、逐端追踪，记录增删部件或改向。仅处理普通科研设备和非危险流程。
 
 ## 执行与回读
@@ -11,3 +14,5 @@ description: 将已给实验装置或技术路线转成可编辑的部件、接�
 
 最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
 原 SVG 可按稳定 ID 局部改动：python /skills/weekly-skill/svg_edit.py original.svg edits.json revised.svg。edits 为数组，每项给 id、field、old、new；如示意 [{"id":"caption","field":"text","old":"Panel A","new":"Panel B"}]。值必须与原稿一致。完成后重新渲染 revised.svg 而非沿用旧预览，核对未修改对象及改动记录。
+
+独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。

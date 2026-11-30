@@ -2,6 +2,9 @@
 name: presentation-template-transfer
 description: 在指定的真实演示模板中迁移论文内容并验证母版布局、可编辑性及渲染。
 ---
+## 从源稿真实迁入目标母版
+先对两个 PPTX 运行 slides.py 盘点。python /skills/weekly-skill/transfer.py starting.pptx target-template.pptx mapping.json adapted.pptx。mapping 示例 {"total":1,"remove_examples":["Example"],"pages":[{"source_page":1,"layout":1,"map":[{"shape":2,"slot":0},{"shape":3,"slot":1}],"omit":{}}]}。样例页要删除时提供目标模板全部样例页的准确标题；否则保留。源页每个 shape 必须有去向，故意省略需按 ID 给理由。文字按段落层级继承目标槽位，表格保留合并格，具备独立内嵌工作簿的图表保留原生 chart XML（轴刻度、误差线、系列与图例）及整份工作簿，并重绑目标包关系，图像等比适配，讲者备注迁移。图表额外格式、富文本上下标、分组、OLE 和复杂源稿须专项核对；尤其检查数据标签、对数轴及跨页编号。用实际 PDF 核对审计中每个槽位，补回原材料有依据的语义格式。
+
 分别读取源稿与目标模板，记录尺寸比例、字体主题、布局名、占位符 idx、页脚和品牌锁定区。建立源页角色到目标 layout 的映射，封面/章节/比较/结论分别选择。用目标模板作母体，把文本、图表数据、图片与讲者备注写入目标占位符；主题色与字体尽量继承。宽高比变化时等比缩放图片，重排原生图表，避免全页拉伸或截图贴页。复制表格/图表时验证数据仍可编辑，引用的 media、chart、notes、layout 关系有效。对每页列模板偏差、原因和受影响 shape，逐张核验页脚、标题对齐、裁切与字体替换。
 
 ## 执行与回读
@@ -10,3 +13,5 @@ description: 在指定的真实演示模板中迁移论文内容并验证母版�
 运行 soffice -env:UserInstallation=file:///tmp/weekly-slide-profile --headless --convert-to pdf --outdir /app/output /app/output/presentation.pptx，并用 pdftoppm -scale-to 1000 -png 实际导出的PDF /app/work/page。检查每一页的图文边界、字号、裁剪、字体替换和页数；有误回到源文件修复重导。重新打开 PPTX 核验文字、图表、备注、母版继承和未改页。交付原生文件、实际 PDF、按 workorder 要求的页计划/论断来源/时间/变更清单及 /app/output/result.json，保留 case_id 和原 output_contract 全字段，标明真实产物路径及部分完成原因。
 
 最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
+
+独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。

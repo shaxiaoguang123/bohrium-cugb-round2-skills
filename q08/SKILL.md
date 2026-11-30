@@ -2,6 +2,9 @@
 name: academic-talk-storyboard
 description: 为目标听众和时间限制制作可实际演讲的叙事、逐页提示和问答材料。
 ---
+## 缩时、换听众后的讲稿
+若工单允许替换讲者备注，运行 python /skills/weekly-skill/adapt_talk.py actual.pptx cues.json OUT。先在原页备注中提取必须保留的内容写进 cues。输入含 audience、total_seconds、qa_seconds、qa（见 rehearse.py 格式）、pages；每页以实际 title 锁定，另给 takeaway、transition 和 cues。cue 示意 {"id":"baseline","text":"解释对照条件。","source":"表2与方法段","seconds":15,"required":true,"audiences":["同行"],"priority":3,"requires":[]}。计时应来自试讲或诚实估算，包含过渡时间。核心 cue 及其前提优先保留，余量按受众匹配和优先级选取。核心内容超时会要求重写。输出 talk.pptx 原生备注、完整取舍及 timing.json；再跑 rehearse.py 做逐页预演。剩余秒数可留作停顿，记录原因。
+
 先写听众在散场时应能回答的一个问题，标明已有知识、必须解释的术语、时长与问答安排。设计开场问题→证据缺口→方法选择→关键结果→局限和下一步，证据弱时降低结论强度。每页记录一条 takeaway、证据锚点、讲解顺序、过渡句与秒数。累计时长超过上限时把推导或次要结果移入备份页，保留核心证据。问答至少覆盖方法选择、样本/对照、替代解释和外推边界，回答附页号、来源及未知项。交付可编辑演示稿并额外输出可单独排练的讲稿与时间表，按总时长复算。
 
 ## 执行与回读
@@ -12,3 +15,5 @@ description: 为目标听众和时间限制制作可实际演讲的叙事、逐�
 最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
 
 排练时用 python /skills/weekly-skill/rehearse.py /app/output/presentation.pptx timing.json /app/work/rehearsal。timing.json 示例为 {"total_seconds":120,"qa_seconds":30,"slides":[{"page":1,"seconds":90,"takeaway":"实际结论","source":"实际论文位置"}],"qa":[{"page":1,"question":"限制条件是什么？","answer":"按证据作答","source":"原文限制段"}]}。多页的非末页另写 transition。脚本从成品 PPTX 读取备注，用实际页数核对逐页计划、累计时间、问答出处，输出带起止时间的讲者稿与偏差。根据 time-audit.json 调整并复算；讲者实测语速与计划秒数分别记录。
+
+独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
