@@ -1,6 +1,7 @@
 """Compose a one-page graphical abstract with an evidence-backed result panel."""
 import csv,json,math,sys,textwrap,re
 from pathlib import Path
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -33,6 +34,8 @@ for col,key in enumerate(("question","method","result","conclusion")):
             y=.63-i*.15
             ax.text(.05,y,step["label"],va="center",bbox=dict(boxstyle="round,pad=.3",facecolor="#e6f2ed",edgecolor="none"),transform=ax.transAxes,fontsize=9)
             if i:ax.add_patch(FancyArrowPatch((.02,y+.12),(.02,y+.02),transform=ax.transAxes,arrowstyle="->",mutation_scale=9))
+    if "{contrast}" in row["text"] and not (key=="result" and row.get("series",{}).get("contrast")):
+        raise ValueError("unbound contrast placeholder")
     if row.get("source_panel"):
         import hashlib
         from PIL import Image
@@ -66,6 +69,44 @@ for col,key in enumerate(("question","method","result","conclusion")):
         if len(cats)!=len(set(cats)):raise ValueError("summarize repeats with the appropriate experimental unit first")
         chart=ax.inset_axes([.13,.12,.83,.52]);bars=chart.bar(range(len(cats)),vals,color="#45858c");chart.set_xticks(range(len(cats)),cats);chart.set_ylabel(c["ylabel"],fontsize=8)
         for i,b in enumerate(bars,2):b.set_gid("result-record-"+str(i))
+        limits=c.get("interval")
+        intervals=[]
+        if limits:
+            if not limits.get("kind","").strip():raise ValueError("identify the supplied confidence/prediction interval")
+            for i,(record,value) in enumerate(zip(obs,vals),2):
+                lo,hi=float(record[limits["lower"]]),float(record[limits["upper"]])
+                if not all(map(math.isfinite,(lo,hi))) or not lo<=value<=hi:
+                    raise ValueError("source limits fail to bracket estimate at CSV record "+str(i))
+                intervals.append({"csv_record":i,"lower":lo,"upper":hi})
+            chart.errorbar(range(len(vals)),vals,yerr=[[v-r["lower"] for r,v in zip(intervals,vals)],
+                         [r["upper"]-v for r,v in zip(intervals,vals)]],fmt="none",ecolor="#243848",capsize=3)
+            chart.set_xlabel(limits["kind"],fontsize=8)
+            mapping[key]["uncertainty"]=dict(limits,records=intervals)
+        contrast=c.get("contrast")
+        if contrast:
+            reference,target=contrast["reference"],contrast["target"]
+            if target==reference or reference not in cats or target not in cats:raise ValueError("declare different observed reference and target groups")
+            if not contrast["unit"].strip():raise ValueError("contrast requires the value's scientific unit")
+            indices=[cats.index(k) for k in (reference,target)]
+            try:base,end=[Decimal(obs[idx][c["value"]]) for idx in indices]
+            except InvalidOperation as e:raise ValueError("invalid decimal estimate") from e
+            delta=end-base
+            if contrast.get("relative") and base<=0:raise ValueError("relative change needs a positive reference")
+            relative=(delta/base*100) if contrast.get("relative") else None
+            precision=contrast.get("decimals",2)
+            if type(precision)!=int or not 0<=precision<=10:raise ValueError("decimals must be between 0 and 10")
+            quantum=Decimal(1).scaleb(-precision)
+            delta_unit="pp" if contrast["unit"]=="%" else contrast["unit"]
+            label=f"{target} − {reference} = {delta.quantize(quantum,rounding=ROUND_HALF_UP):+.{precision}f} {delta_unit}"
+            if relative is not None:label+=f" ({relative.quantize(quantum,rounding=ROUND_HALF_UP):+.{precision}f}%)"
+            if "{contrast}" not in row["text"]:raise ValueError("put {contrast} in the result text to keep it synchronized with the source")
+            rendered_text=row["text"].replace("{contrast}",label)
+            old=text_panels[-1];text_panels[-1]=(*old[:3],rendered_text,old[-1]);body.set_text(rendered_text)
+            mapping[key]["text"]=rendered_text
+            mapping[key]["contrast_audit"]={"reference":reference,"target":target,"records":[j+2 for j in indices],
+                       "reference_value":str(base),"target_value":str(end),"target_minus_reference":str(delta),
+                       "relative_percent":str(relative) if relative is not None else None,
+                       "unit":contrast["unit"],"difference_unit":delta_unit,"visible_label":label}
         chart.tick_params(labelsize=8);chart.spines[["right","top"]].set_visible(False)
         mapping["result"]["source_records"]=[dict(csv_record=i,category=k,value=v) for i,(k,v) in enumerate(zip(cats,vals),2)]
 # Wrap against the measured printable width, including scripts without word spaces.

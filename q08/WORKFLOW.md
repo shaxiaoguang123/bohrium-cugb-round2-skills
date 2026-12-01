@@ -23,3 +23,13 @@
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+
+### 固定页数内的现场问答
+只有工单给出可用的备份页和导航位置时，才给已经核实的卡片加 navigation。例如 {"backup_page":6,"expected_title":"备用页","body_slot":1,"open":{"shape_id":7,"text":"查看依据"},"return":{"shape_id":4,"text":"回到结论"}}。open、return 应是现有的独立文本控件，不能覆盖已有动作。运行 qa_cards.py 原参数并追加 --linked-deck presentation.pptx --locked 1 3。工具复用实际备份页及空正文槽，写入问题、回答、边界与证据，保留原备注并附出处；为结果页与备份页建立 PowerPoint 内部的双向跳转。总页数保持，受保护页、旧标题不符、正文非空、证据错位均中止生成演示稿。分开统计主讲时间与备份问答时间。若未获准改页，仍交付原有独立讲义。
+
+### 独立重算显示在成品上的比较数值
+在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+```json
+{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+```
+用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。

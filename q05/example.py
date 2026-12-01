@@ -24,5 +24,22 @@ if __name__=="__main__":
             dump("print",g);run("abstract.py","print","print-out");r=read("print-out/print-check.json");assert r["size_mm"]==[210.,120.] and not r["review_panels"] and "result-claim" in Path("print-out/abstract.svg").read_text()
             g["result"]["text"]="Very long source-qualified heading. "*80;dump("crowded",g);reject("abstract.py","crowded","overflow");assert "result" in read("overflow/print-check.json")["review_panels"]
             print("Requested physical size, editable claim IDs and actual print overflow detection verified.")
+            c=dict(csv="groups.csv",category="arm",value="mean",ylabel="Signal (mV)",
+                   interval=dict(lower="lo",upper="hi",kind="95% CI"),
+                   contrast=dict(reference="R",target="T",unit="mV",relative=True,decimals=1))
+            g["result"]=dict(text="{contrast}",source="synthetic summary, rows R and T",series=c)
+            Path("groups.csv").write_text("arm,mean,lo,hi\nT,5,4,7.5\nR,8,7.5,9\n")
+            dump("compare",g);run("abstract.py","compare","cmp");result=read("cmp/panel-map.json")["result"]
+            audit=result["contrast_audit"];assert audit["records"]==[3,2] and audit["target_minus_reference"]=="-3" and audit["relative_percent"]=="-37.500"
+            assert "-37.5%" in result["text"] and result["uncertainty"]["records"][0]==dict(csv_record=2,lower=4,upper=7.5)
+            assert "{contrast}" not in Path("cmp/abstract.svg").read_text()
+            Path("groups.csv").write_text("arm,mean,lo,hi\nT,5,6,7\nR,8,7,9\n");reject("abstract.py","compare","bad-interval")
+            Path("groups.csv").write_text("arm,mean,lo,hi\nT,5,4,7\nR,0,0,1\n");reject("abstract.py","compare","bad-reference")
+            c["contrast"]["unit"]="%";c["ylabel"]="Proportion (%)";g["result"]["series"]=c
+            Path("groups.csv").write_text("arm,mean,lo,hi\nR,12,11,13\nT,15,14,16\n")
+            dump("percent",g);run("abstract.py","percent","rate")
+            label=read("rate/panel-map.json")["result"]["contrast_audit"]["visible_label"]
+            assert "+3.0 pp" in label and "+25.0%" in label
+            print("The visible contrast tracks reversed source rows, asymmetric limits and units; invalid source intervals and undefined relative change rejected.")
         finally:
             os.chdir(previous)

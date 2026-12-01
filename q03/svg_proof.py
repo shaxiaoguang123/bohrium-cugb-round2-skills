@@ -1,5 +1,5 @@
 """Export the final SVG itself and compare named elements to the source SVG."""
-import argparse,hashlib,json,math,shutil,subprocess
+import argparse,base64,hashlib,json,math,re,shutil,subprocess
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from PIL import Image, ImageChops
@@ -13,15 +13,55 @@ def inventory(path):
             data[key]=hashlib.sha256(ET.canonicalize(ET.tostring(node,encoding="unicode")).encode()).hexdigest()
     return data
 
+def browser_pdf(svg,pdf,tree):
+    from playwright.sync_api import sync_playwright
+    units={"":1,"px":1,"pt":96/72,"pc":16,"mm":96/25.4,"cm":96/2.54,"in":96}
+    def dimension(key,index):
+        value=tree.get(key,"")
+        m=re.fullmatch(r"([0-9]*\.?[0-9]+)(px|pt|pc|mm|cm|in)?",value)
+        if m:return float(m[1])*units[m[2] or ""]
+        if not value or value.endswith("%"):
+            box=re.split(r"[\s,]+",tree.get("viewBox","").strip())
+            if len(box)==4:return float(box[index])
+        raise ValueError("give an explicit SVG page size or viewBox")
+    w,h=dimension("width",2),dimension("height",3)
+    if not all(math.isfinite(v) and v>0 for v in (w,h)):raise ValueError("invalid SVG dimensions")
+    for node in tree.iter():
+        if node.tag.split("}")[-1]=="image":
+            href=node.get("href") or node.get("{http://www.w3.org/1999/xlink}href","")
+            if href and not href.startswith(("data:","#")):raise ValueError("embed supplied image resources before browser export")
+    uri="data:image/svg+xml;base64,"+base64.b64encode(svg.read_bytes()).decode()
+    with sync_playwright() as pw:
+        opts={}
+        if not Path(pw.chromium.executable_path).exists():
+            binary=next((p for k in ("chromium","chromium-browser","google-chrome") if (p:=shutil.which(k))),None)
+            opts={"executable_path":binary} if binary else {"channel":"chrome"}
+        browser=pw.chromium.launch(headless=True,**opts)
+        page=browser.new_page(java_script_enabled=False)
+        page.route("**/*",lambda route:route.abort())
+        page.set_content(f'<style>@page{{size:{w}px {h}px;margin:0}}*{{margin:0;padding:0}}img{{display:block;width:{w}px;height:{h}px}}</style><img src="{uri}">',wait_until="load")
+        if not page.locator("img").evaluate("im => im.complete && im.naturalWidth > 0"):raise ValueError("browser did not decode final SVG")
+        page.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True)
+        browser.close()
+
 def render(svg,pdf,png,dpi):
+    tree=ET.parse(svg).getroot()
+    advanced=any(el.tag.split("}")[-1] in {"marker","pattern","filter","mask"} for el in tree.iter())
     if shutil.which("inkscape"):
+        engine="Inkscape"
         subprocess.run(["inkscape",str(svg),"--export-type=pdf","--export-filename="+str(pdf)],check=True)
+    elif advanced:
+        # The basic MuPDF SVG importer may silently drop arrowheads or paint patterned cells black.
+        engine="Chromium"
+        try:browser_pdf(svg,pdf,tree)
+        except ImportError as exc:raise RuntimeError("SVG contains markers/patterns/masks; use Inkscape or install Playwright with Chromium") from exc
     else:
         try:
             import cairosvg
-            cairosvg.svg2pdf(url=str(svg),write_to=str(pdf))
+            engine="CairoSVG";cairosvg.svg2pdf(url=str(svg),write_to=str(pdf))
         except ImportError:
             import fitz
+            engine="MuPDF"
             with fitz.open(svg) as doc:pdf.write_bytes(doc.convert_to_pdf())
     subprocess.run(["pdftoppm","-f","1","-l","1","-singlefile","-r",str(dpi),"-png",str(pdf),str(png.with_suffix(""))],check=True)
     with Image.open(png) as im:
@@ -29,7 +69,7 @@ def render(svg,pdf,png,dpi):
         white=Image.new("RGB",im.size,"white")
         ink=ImageChops.difference(im.convert("RGB"),white).getbbox()
         if not ink:raise ValueError("blank rendering")
-        return dict(pixels=list(im.size),ink_bounds=ink)
+        return dict(renderer=engine,pixels=list(im.size),ink_bounds=ink)
 
 def main():
     p=argparse.ArgumentParser()

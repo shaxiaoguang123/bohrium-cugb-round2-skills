@@ -21,3 +21,17 @@
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+
+### 可编辑的矩阵热图
+运行 python /skills/weekly-skill/heatmap.py spec.json OUT。最小 spec 为 {"csv":"matrix.csv","row":"sample","column":"condition","value":"delta","unit":"Δ signal (mV)","range":[-3,8],"center":0,"missing_tokens":["","NA"],"annotate":true}。每个选中的行列组合应只有一条已定义统计口径的记录；重复时先验证独立样本与聚合规则。可指定 where、row_order、column_order、size、label_angle、dpi；仅在零/其他中心具有科学解释时指定 center。多个图共用色标时显式使用同一 range 与 cmap。超出色域直接报错。SVG 保留独立矩形与文字；cell-map.json 可由图元 ID 回溯实际 CSV 记录、筛选条件、数值/缺测标记和填色。显式 NA 与没有该组合均画斜纹，账本中分别标出；实测零按色标绘制。
+
+### 独立重算显示在成品上的比较数值
+在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+```json
+{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+```
+用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+
+显式缺测与原表未出现的组合分别用斜线、点纹表示；missing_labels 可按 reported missing / absent combination 自定义图例。
+
+含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。

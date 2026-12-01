@@ -21,3 +21,15 @@
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+
+### 技术路线的阶段、交接与返工
+当输入给出实验方法阶段、依赖或里程碑，用 python /skills/weekly-skill/stages.py route.json OUT。external_inputs 为外部输入名到原文定位的映射；stages 数组每项含 id、label、source、inputs、outputs，可用 milestone=true 表示来源中真实存在的里程碑。links 必须明确是哪项工序输出交给下一步，例如 {"id":"handoff","from":"measure","to":"check","artifact":"readings","source":"方法段3"}。并行分支无依赖时会排入同列。真实返工边另设 repeat=true、condition 并给判断依据，不把返工作为首次执行所需数据的来源。检查 stage-map.json 中的交付物、反馈条件与次序；缺输入来源、错误交接名和未声明循环会停止生成。工单是原图编辑时仍走源图局部修改，保留未更动对象。
+
+### 独立重算显示在成品上的比较数值
+在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+```json
+{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+```
+用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+
+含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。

@@ -20,3 +20,13 @@
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+
+### 同页多图的证据、防串图与成稿回读
+一页有多张图/子图时，仅在该页找到引文不足以定位图。为裁图的 evidence 项加 caption_anchor={"box":[x0,y0,x1,y1],"text":"该图或子图实际图号及标题","max_gap_pt":36}。box 与 crop 均取页面显示坐标，应紧贴相应单图或子图的图注。脚本只在此框内查文字，避免 Fig. 1 误配 Fig. 10；默认按上下图注检查，横向重叠至少为较窄一方的一半且竖向间隔不超过指定值。明确的左右侧注或旋转后横排的图注设 axis="horizontal"，按相应轴交换检查。跨栏长图注还须人工定位子图标记，不能单靠放宽阈值。paper-map.json 保存定位、像素文件 SHA 和 evidence_id；slides.py 落盘后回读真实 shape_id、图像二进制及可编辑图注，将 *.picture-map.json 中的同一 evidence_id 与原页记录合并进最终 content_map。几何与引文匹配后仍须核实所选图面是否支持页面结论。
+
+### 独立重算显示在成品上的比较数值
+在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+```json
+{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+```
+用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。

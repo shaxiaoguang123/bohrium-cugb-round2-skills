@@ -7,6 +7,20 @@ from pptx.oxml.ns import qn
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.chart.data import CategoryChartData
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+
+pending_links=[]
+def copy_link(link,source_part,target_parent,target_part):
+    rid=link.get(qn("r:id"))
+    if not rid:raise ValueError("relative slide actions require explicit reconciliation")
+    rel=source_part.rels[rid];action=link.get("action")
+    copied=deepcopy(link);target_parent.append(copied)
+    if not action and rel.is_external and rel.reltype==RT.HYPERLINK:
+        copied.set(qn("r:id"),target_part.relate_to(rel.target_ref,RT.HYPERLINK,is_external=True))
+    elif action=="ppaction://hlinksldjump" and rel.reltype==RT.SLIDE and not rel.is_external:
+        # Destination pages can occur later in the plan, or in a different order.
+        pending_links.append((copied,target_part,rel.target_part.partname))
+    else:raise ValueError("unsupported action/link; specify a manual mapping")
 
 def copy_scientific_text(source,target):
     """Keep scientific inline semantics while inheriting the destination typography."""
@@ -27,11 +41,7 @@ def copy_scientific_text(source,target):
                 if prop.get(k) is not None:newprop.set(k,prop.get(k))
             for lk in prop:
                 if lk.tag==qn("a:hlinkClick"):
-                    rid=lk.get(qn("r:id"))
-                    if not rid or lk.get("action"):raise ValueError("action or slide links require an explicit remap")
-                    rel=source.part.rels[rid]
-                    if not rel.is_external:raise ValueError("internal hyperlink requires page mapping")
-                    run.hyperlink.address=rel.target_ref
+                    copy_link(lk,source.part,newprop,target.part)
                 if lk.tag==qn("a:hlinkMouseOver"):raise ValueError("hover link requires explicit mapping")
 
 src,template,plan,out=map(Path,sys.argv[1:])
@@ -44,10 +54,12 @@ if "remove_examples" in s:
     if s["remove_examples"]!=titles:raise ValueError("template sample inventory differs")
     for entry in list(new.slides._sldIdLst):
         new.part.drop_rel(entry.rId);new.slides._sldIdLst.remove(entry)
+destinations={}
 for row in s["pages"]:
     num=row["source_page"];layout=row["layout"]
     if not 1<=num<=len(old.slides) or not 0<=layout<len(new.slide_layouts):raise ValueError("invalid source page/layout")
     origin=old.slides[num-1];dest=new.slides.add_slide(new.slide_layouts[layout])
+    destinations.setdefault(origin.part.partname,[]).append(dest)
     shapes={sh.shape_id:sh for sh in origin.shapes}
     omitted={int(k):v for k,v in row.get("omit",{}).items()}
     mapped=[m["shape"] for m in row["map"]];slots=[m["slot"] for m in row["map"]]
@@ -92,9 +104,22 @@ for row in s["pages"]:
             copy_scientific_text(sh.text_frame,ph.text_frame)
             kind="theme text"
         else:raise ValueError("unsupported source object: "+sh.name)
+        target_shape=ph if kind=="theme text" else dest.shapes[-1]
+        old_click=sh._element.xpath("./*/p:cNvPr/a:hlinkClick")
+        if sh._element.xpath("./*/p:cNvPr/a:hlinkMouseOver"):raise ValueError("hover action needs explicit remap")
+        if old_click:
+            target_parent=target_shape._element.xpath("./*/p:cNvPr")[0]
+            if target_parent.find(qn("a:hlinkClick")) is not None:raise ValueError("target template control already has an action")
+            copy_link(old_click[0],origin.part,target_parent,dest.part)
         if kind!="theme text":ph._element.getparent().remove(ph._element)
         audit.append(dict(source_page=num,target_page=len(new.slides),shape=sh.shape_id,slot=m["slot"],layout=dest.slide_layout.name,kind=kind))
     if origin.has_notes_slide:dest.notes_slide.notes_text_frame.text=origin.notes_slide.notes_text_frame.text
     if omitted:audit.append(dict(source_page=num,omitted=omitted))
 if len(new.slides)!=s["total"]:raise ValueError("target count differs from workorder")
+for link,part,old_target in pending_links:
+    targets=destinations.get(old_target,[])
+    if len(targets)!=1:
+        raise ValueError("internal link target omitted or ambiguous: "+str(old_target))
+    link.set(qn("r:id"),part.relate_to(targets[0].part,RT.SLIDE))
+    audit.append(dict(kind="internal slide jump",source_target=str(old_target),new_target=str(targets[0].part.partname)))
 new.save(out);out.with_suffix(".mapping.json").write_text(json.dumps(audit,ensure_ascii=False,indent=2))

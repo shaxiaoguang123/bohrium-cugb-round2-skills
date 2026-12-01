@@ -17,7 +17,18 @@ def record(item):
     if k in ledger or not item["source"]:raise ValueError("missing source or duplicate ID "+k)
     ledger[k]=item
 for z in zones:record(z)
-for n in s["nodes"]:record(n);groups[n["compartment"]].append(n)
+interfaces={}
+for n in s["nodes"]:
+    record(n)
+    if "interface" in n:
+        pair=n["interface"]
+        if "compartment" in n or not isinstance(pair,list) or len(pair)!=2 or any(z not in ids for z in pair):
+            raise ValueError("declare exactly two existing compartments for an interface entity")
+        left,right=sorted(ids.index(z) for z in pair)
+        if right!=left+1:raise ValueError("an interface entity needs adjacent displayed compartments")
+        interfaces.setdefault(right,[]).append(n)
+    else:
+        groups[n["compartment"]].append(n)
 # Join measurements by the supplied stable entity key, never by display-name similarity.
 encoding=s.get("measurement");measurements={}
 if encoding:
@@ -44,17 +55,25 @@ if encoding:
         else:n.update(fill="#eeeeee",measurement_source={"key":key,"status":"unreported"})
 plt.rcParams.update({"svg.fonttype":"none","pdf.fonttype":42,"font.family":s.get("font","DejaVu Sans")})
 entity_shapes={"gene":"round,pad=.45","protein":"round4,pad=.5","complex":"square,pad=.45","metabolite":"circle,pad=.35","other":"round,pad=.4"}
-height=max(len(g) for g in groups.values())+1
+height=max(len(g) for g in [*groups.values(),*interfaces.values()])+1
 fig,ax=plt.subplots(figsize=(max(7,2.8*len(ids)),max(4,1.4*height)),layout="constrained")
 ax.set(xlim=(0,len(ids)),ylim=(-.45,height));ax.axis("off")
 for x,z in enumerate(zones):
     region=Rectangle((x+.02,0),.96,height-.05,facecolor="#f0f5f5" if x%2==0 else "#f5f1ea",edgecolor="#afbcbe")
     region.set_gid(z["id"]);ax.add_patch(region)
     ax.text(x+.5,height-.25,z["label"],ha="center",va="center",weight="bold")
-    members=groups[z["id"]]
+# Compartment columns use centres at i+0.5. A membrane-spanning object sits on
+# the actual interface, never arbitrarily assigned to the centre of either region.
+bands=[(x+.5,groups[z["id"]]) for x,z in enumerate(zones)]
+for boundary,members in interfaces.items():
+    line=ax.plot([boundary,boundary],[0,height-.05],lw=2,color="#758999",zorder=1.5)[0]
+    line.set_gid("boundary-"+str(boundary))
+    bands.append((float(boundary),members))
+for centre,members in bands:
     for i,n in enumerate(members):
         y=(height-.55)*(len(members)-i)/(len(members)+1)
-        obj=ax.text(x+.5,y,textwrap.fill(n["label"],18),ha="center",va="center",fontstyle="italic" if n.get("kind")=="gene" and n.get("italic",False) else "normal",bbox=dict(boxstyle=entity_shapes[n.get("kind","other")],fc=n.get("fill","white"),ec="#526978"),zorder=4)
+        n["drawn_position"]=[centre,y]
+        obj=ax.text(centre,y,textwrap.fill(n["label"],18),ha="center",va="center",fontstyle="italic" if n.get("kind")=="gene" and n.get("italic",False) else "normal",bbox=dict(boxstyle=entity_shapes[n.get("kind","other")],fc=n.get("fill","white"),ec="#526978"),zorder=4)
         if encoding and "measurement_source" in n and "value" in n["measurement_source"]:
             rgb=palette(scale(n["measurement_source"]["value"]))[:3]
             obj.set_color("white" if sum(v*w for v,w in zip(rgb,(.2126,.7152,.0722)))<.48 else "#172226")
@@ -70,7 +89,11 @@ for e in s["edges"]:
     record(e);a,b=[patches[e[k]] for k in ("from","to")]
 
     kind=e["type"];arrow,color=styles[kind]
-    if kind=="transport" and ledger[e["from"]]["compartment"]==ledger[e["to"]]["compartment"]:raise ValueError("transport endpoints need distinct location records")
+    if kind=="transport":
+        def location(node):
+            return ("interface",tuple(sorted(node["interface"]))) if "interface" in node else ("compartment",node["compartment"])
+        if location(ledger[e["from"]])==location(ledger[e["to"]]):
+            raise ValueError("transport endpoints need distinct location records")
     style="--" if e.get("indirect") else "-"
     u=a.get_position();v=b.get_position()
     if a is b:

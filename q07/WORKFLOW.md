@@ -20,3 +20,13 @@ python /skills/weekly-skill/patch_deck.py starting.pptx edits.json revised.pptx�
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+
+### 时间、浓度、距离不等间隔
+类别折线会将 0、2 和 10 的间隔显示成等长。定量 x 应在 native_data.py 工单中使用 mode="xy"（逐点）或 "xy_line"（按 x 连线），给出 xlabel、ylabel 及 series，例如 [{"label":"传感器 A","x":"time_s","y":"signal_mV","where":{"sensor":"A"}}]。全局 where 先筛选，各系列 where 再选择自己的记录，不要求不同系列共享采样时刻。脚本生成带真实数值横轴、可编辑工作簿和 XY 点到 CSV 原始记录的映射。每个轴标题带实际单位。重复 x 的线先判定是否属于重复观测；散点允许重复 x。此模式用于空模板槽位，不覆盖已有复杂图表。
+
+### 独立重算显示在成品上的比较数值
+在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+```json
+{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+```
+用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。

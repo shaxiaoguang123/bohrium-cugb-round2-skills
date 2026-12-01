@@ -34,5 +34,25 @@ if __name__=="__main__":
             im=Image.open(Path("rot")/mapped["evidence"][0]["asset"]).convert("RGB");assert im.getpixel((im.width//2,im.height//2))[0]>230 and im.getpixel((im.width//2,im.height//2))[1]<40
             run("slides.py","withcover.pptx","rot/deck-plan.json","rotated.pptx");pg=Presentation("rotated.pptx").slides[1];assert any(s.has_text_frame and "Fig. 1" in s.text for s in pg.shapes)
             print("Rotated PDF crop verified by pixel colour; retained-cover page numbering and editable figure caption verified.")
+            from hashlib import sha256
+            pdf=fitz.open();pg=pdf.new_page(width=320,height=220)
+            pg.draw_rect(fitz.Rect(20,40,140,110),color=None,fill=(0,0,1));pg.insert_text((23,128),"Fig. 1. Reference.")
+            pg.draw_rect(fitz.Rect(176,40,296,110),color=None,fill=(1,0,0));pg.insert_text((178,128),"Fig. 10. Result.")
+            pdf.save("panels.pdf");pdf.close()
+            ref={"page":1,"quote":"Fig. 1. Reference.","crop":[20,40,140,110],"place":{"x":1,"y":2,"width":4},"caption":"Fig. 1. Reference.","caption_anchor":{"box":[20,113,145,138],"text":"Fig. 1. Reference."}}
+            g["slides"][0]["evidence"]=[ref];dump("nearby",g);run("paper_assets.py","panels.pdf","nearby","bound")
+            run("slides.py","withcover.pptx","bound/deck-plan.json","bound.pptx")
+            asset=read("bound/paper-map.json")[0]["evidence"][0];loc=read("bound.picture-map.json")[0]
+            sh={sh.shape_id:sh for sh in Presentation("bound.pptx").slides[loc["page"]-1].shapes}
+            assert loc["evidence_id"]==asset["evidence_id"] and sha256(sh[loc["picture_shape"]].image.blob).hexdigest()==asset["asset_sha256"] and sh[loc["caption_shape"]].text==ref["caption"]
+            assert 0<=asset["verified_caption"]["gap_pt"]<=36
+            ref["crop"]=[176,40,296,110];dump("wrong-panel",g);reject("paper_assets.py","panels.pdf","wrong-panel","wrong-panel-out")
+            ref["caption_anchor"]={"box":[176,113,310,138],"text":"Fig. 1"};dump("near-number",g);reject("paper_assets.py","panels.pdf","near-number","near-number-out")
+            with fitz.open("panels.pdf") as source:
+                source[0].set_rotation(90);matrix=source[0].rotation_matrix;source.save("side.pdf")
+            ref["crop"]=list(fitz.Rect(20,40,140,110)*matrix)
+            ref["caption_anchor"]={"box":list(fitz.Rect(20,113,145,138)*matrix),"text":"Fig. 1. Reference.","axis":"horizontal"}
+            dump("side",g);run("paper_assets.py","side.pdf","side","side-out");assert read("side-out/paper-map.json")[0]["evidence"][0]["verified_caption"]["axis"]=="horizontal"
+            print("Panel-local source caption and actual saved picture/caption IDs verified; wrong same-page panel and partial figure number rejected.")
         finally:
             os.chdir(previous)

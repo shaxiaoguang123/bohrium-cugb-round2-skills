@@ -26,5 +26,19 @@ if __name__=="__main__":
             assert not r["review"] and len(line)>=4 and all(a[0]==b[0] or a[1]==b[1] for a,b in zip(line,line[1:]))
             g["connections"][0]["via"]=[[.5,.8]];dump("mixed",g);reject("ports.py","mixed","bad")
             print("Confirmed connection routed around central obstacle; conflicting manual route rejected.")
+            stages=[dict(id=k,label=k,source="methods §2",inputs=i,outputs=o,milestone=k=="Report") for k,i,o in [
+                ("Measure",["specimen"],["readings"]),("Reference",["specimen"],["reference"]),("Report",["readings","reference"],["report"])]]
+            links=[{"id":"signal","from":"Measure","to":"Report","artifact":"readings","source":"§2"},
+                   {"id":"control","from":"Reference","to":"Report","artifact":"reference","source":"§2"},
+                   {"id":"redo","from":"Report","to":"Measure","repeat":True,"condition":"repeat if invalid","source":"§3"}]
+            plan=dict(external_inputs={"specimen":"intake §1"},stages=stages,links=links);dump("stage-case",plan);run("stages.py","stage-case","stage-out")
+            audit=read("stage-out/stage-map.json");assert audit["levels"]==[["Measure","Reference"],["Report"]] and audit["feedback_ids"]==["redo"] and audit["milestones"]==["Report"]
+            from xml.etree import ElementTree as ET
+            svg=ET.parse("stage-out/route.svg");assert set(["Measure","Reference","Report","signal","control","redo"]).issubset({n.get("id") for n in svg.iter()})
+            links[-1]["to"]="Measure";links[-1]["from"]="Reference";dump("not-a-repeat",plan);reject("stages.py","not-a-repeat","wrong-loop")
+            links[-1]["from"]="Report"
+            links[0]["artifact"]="reference";dump("stale-handoff",plan);reject("stages.py","stale-handoff","bad")
+            links[0]["artifact"]="readings";links.pop(1);dump("unfed",plan);reject("stages.py","unfed","bad")
+            print("Technical route with independent inputs, join, milestone and conditional repeat rendered; inconsistent handoffs rejected.")
         finally:
             os.chdir(previous)

@@ -25,5 +25,14 @@ if __name__=="__main__":
             assert ledger["A"]["measurement_source"]["value"]==0 and ledger["C"]["measurement_source"]["status"]=="unreported" and ledger["A"]["fill"]!=ledger["C"]["fill"] and ledger["B"]["measurement_source"]["record"]==2
             g["measurement"].pop("where");dump("ambiguous",g);reject("compartments.py","ambiguous","bad")
             print("Scoped table join, shared colour scale, zero versus unreported, and duplicate-key rejection verified.")
+            from xml.etree import ElementTree as ET
+            zones=[dict(id=k,label=k,source="synthetic location record") for k in ("outside","cytosol","nucleus")]
+            nodes=[dict(id="surface",label="Interface component",interface=["outside","cytosol"],source="interface record"),dict(id="inner",label="Readout",compartment="cytosol",source="cytosol record")]
+            g=dict(compartments=zones,nodes=nodes,edges=[{"id":"link","from":"surface","to":"inner","type":"association","source":"example location diagram"}])
+            dump("mem",g);run("compartments.py","mem","spatial");ledger=read("spatial/mechanism-map.json")
+            assert ledger["surface"]["drawn_position"][0]==1 and ledger["inner"]["drawn_position"][0]==1.5
+            svg=ET.parse("spatial/figure.svg");assert svg.find(".//*[@id='boundary-1']") is not None and svg.find(".//*[@id='surface']") is not None
+            nodes[0]["interface"]=["outside","nucleus"];dump("distant",g);reject("compartments.py","distant","bad")
+            print("Sourced interface component anchored on the shared membrane; non-adjacent interface rejected.")
         finally:
             os.chdir(previous)

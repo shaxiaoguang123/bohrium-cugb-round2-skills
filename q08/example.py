@@ -30,5 +30,18 @@ if __name__=="__main__":
             assert r["measured_delta_including_reserved_qa"]==0 and r["overrun_pages"]==[1] and r["concept_sequence"][0]["unintroduced"]==["offset"]
             rows[1].pop("measured_seconds");dump("t",t);run("rehearse.py","timed.pptx","t","partial");assert "measured_talk_seconds" not in read("partial/time-audit.json")
             print("Compensating page overruns, prerequisites and incomplete observations identified.")
+            from pptx.util import Inches
+            p=Presentation();main=p.slides.add_slide(p.slide_layouts[1]);main.shapes.title.text="Sampling interval";appendix=p.slides.add_slide(p.slide_layouts[1]);appendix.shapes.title.text="Reserved Q&A"
+            def button(slide,label):
+                sh=slide.shapes.add_textbox(Inches(7),Inches(6),Inches(2),Inches(.35));sh.text=label;return dict(shape_id=sh.shape_id,text=label)
+            nav=dict(backup_page=2,expected_title="Reserved Q&A",body_slot=1,open=button(main,"Evidence"),**{"return":button(appendix,"Return")});p.save("unlinked.pptx")
+            Path("paper.txt").write_text("Samples were obtained at irregular intervals.")
+            card=dict(id="interval",topic="Sampling",question="Were intervals equal?",answer="Sampling times were irregular.",limit="These observations only.",page=1,page_text="Sampling interval",source=dict(file="paper.txt",quote="irregular intervals"),navigation=nav)
+            dump("card",[card]);run("qa_cards.py",".","unlinked.pptx","card","cards","--linked-deck","linked.pptx")
+            p=Presentation("linked.pptx");main,backup=p.slides;assert len(p.slides)==2 and main.shapes[-1].click_action.target_slide.slide_id==backup.slide_id and backup.shapes[-1].click_action.target_slide.slide_id==main.slide_id
+            assert backup.shapes.title.text==card["question"] and card["limit"] in backup.placeholders[1].text and "paper.txt" in backup.notes_slide.notes_text_frame.text
+            reject("qa_cards.py",".","unlinked.pptx","card","cards","--linked-deck","locked-change.pptx","--locked","1");assert not Path("locked-change.pptx").exists()
+            card["source"]["quote"]="unreported setting";dump("card",[card]);reject("qa_cards.py",".","unlinked.pptx","card","cards","--linked-deck","unverified.pptx");assert not Path("unverified.pptx").exists()
+            print("Evidence-backed Q&A, editable reserved backup slide, native forward/return jumps, fixed page count, locked-page and unresolved quote rejection verified.")
         finally:
             os.chdir(previous)

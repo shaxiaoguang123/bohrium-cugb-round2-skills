@@ -27,5 +27,16 @@ if __name__=="__main__":
             pt=read("ci-out/point-map.json")["p1-record1"];assert (pt["lower"],pt["upper"],pt["y"],pt["scale"])==(2,9,4,"log")
             Path("limits.csv").write_text("x,series,y,lo,hi\n1,A,4,0,9\n");reject("panels.py","ci","ci-bad")
             print("Asymmetric intervals retain both source endpoints; zero lower limit on log axis rejected.")
+            from xml.etree import ElementTree as ET
+            Path("matrix.csv").write_text("sample,condition,delta\nA,cold,0\nA,warm,NA\nB,cold,-2\n")
+            hm=dict(csv="matrix.csv",row="sample",column="condition",value="delta",unit="Change (V)",range=[-2,4],center=0,missing_tokens=["NA"],annotate=True)
+            dump("hm",hm);run("heatmap.py","hm","heat")
+            cells=read("heat/cell-map.json")["cells"];zero=cells["cell-r1-c1"];na=cells["cell-r1-c2"];absent=cells["cell-r2-c2"]
+            assert zero["value"]==0 and zero["colour"]!=na["colour"] and na["record"]==2 and na["status"]=="reported missing"
+            assert absent["record"] is None and absent["status"]=="absent combination"
+            svg=ET.parse("heat/heatmap.svg");assert all(svg.find(".//*[@id='"+k+"']") is not None for k in cells)
+            with Path("matrix.csv").open("a") as f:f.write("B,cold,3\n")
+            reject("heatmap.py","hm","dup")
+            print("Editable heatmap cells retain source records; zero, NA and absent combination distinguished; duplicates rejected.")
         finally:
             os.chdir(previous)

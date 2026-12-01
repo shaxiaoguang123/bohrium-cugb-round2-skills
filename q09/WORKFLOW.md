@@ -16,7 +16,17 @@
 
 核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。
 
-迁移正文/表格时继承目标字号与字体，同时保留 run 级上下标、斜体、粗体、删除线、显式软换行与普通外部超链接，并据目标包重新绑定关系。原生图像按已有显示比例和四边 crop 迁移，避免把被裁掉的论文图注重新露出或误裁刻度。源稿的内部跳页链接、动态域和旋转图片应按页映射单独处理，不能悄悄降级为普通文本。回读成品，逐项检查负指数、化学计量下标和所有特殊单位。
+迁移正文/表格时继承目标字号与字体，同时保留 run 级上下标、斜体、粗体、删除线、显式软换行与普通外部超链接，并据目标包重新绑定关系。原生图像按已有显示比例和四边 crop 迁移，避免把被裁掉的论文图注重新露出或误裁刻度。源稿的相对跳页动作、动态域和旋转图片应按页映射单独处理，不能悄悄降级为普通文本。回读成品，逐项检查负指数、化学计量下标和所有特殊单位。
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+
+### 保留正文与备份页导航
+源稿中的图形按钮或文字 run 可链接到同一演示稿的具体页。transfer.py 使用源幻灯片部件到目标页的真实对应关系，完成所有页迁移后再逐条重建关系，因而可处理前向引用、保留模板封面以及工单指定的新页序。实际跳转目的地逐条写入 mapping.json。若被引用页遭省略或在目标中复制多次，工具拒绝保存不确定的跳转；由作者明确应保留哪一目标后再拆分处理。相对“下页”、自定义放映、悬停和动态动作单独复核。PDF 预览不能证明放映按钮正确，须回读原生 PPTX 的跳转关系。
+
+### 独立重算显示在成品上的比较数值
+在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+```json
+{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+```
+用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
