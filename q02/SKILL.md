@@ -2,6 +2,17 @@
 name: data-to-editable-chart
 description: 由实际数据表生成可复算的科研图表并校验每个系列及误差含义。
 ---
+**运行入口。** 先在 /app/work 运行 python /skills/weekly-skill/case_brief.py /input /app/work/brief.json，读取真实 case、任务说明、材料、工单和列出的源文件。brief 保留原字段、数组顺序和 JSON Pointer，可按工单要求一条条核销。不要拿本 Skill 的合成示例代替案例，也不要为跑完所有辅助脚本耗尽作图/成稿时间。
+
+先回答三个问题并落实到文件：本案要解决的具体科研问题是什么？给出的原始材料能支持哪些对象、论断、数值和不确定性？需要保留原件哪些部分、实际交付哪些可打开文件？从工单挑出约束按生成、编辑、适配分流。优先完成真实产物，再做逆向审查：打开导出件，任选每个主要面板/页的核心结论，独立从源材料重建其方向、条件、分母、单位或证据，修复误差后重新导出。为每一条要求留下 requirement_pointer、实际页/元素、source_locator、已执行动作和可复核结果。将这些有内容的记录并入案例 contract 指定的字段；单纯罗列文件名、哈希或“已验证”不能回答科学问题。
+
+对每张源表先写粒度、主键、样本或技术重复、缺失值和单位，再决定图元。对返修的每个读数从两个刻度重新校准、换算数值并回读，图例顺序、每组记录数、误差定义、颜色和系列须一致。预计算均值不再平均；资料不足保留原统计口径。
+
+### 首先判定工单的交付模式
+实际输入存在起始 SVG、需纠错/返修、或要求保留源图时，第一份可交付物必须由原始源文件产生。盘点 viewBox、defs/marker、组 ID、内部变换、单位、数据表和要求保持的对象。执行指定的科学修改，不能只改标题、套色或重画一张泛化流程图。若是生成题，采用材料中真实科学对象、图形语言、比较条件和测量范围，构图需回答任务问题。
+
+对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+
 先读取数据表并判定独立样本、汇总值或已有误差列。独立重复用 replicates.py，多面板、多系列或分类汇总用 panels.py。不要从汇总表虚构原始点。
 
 对最终 SVG（含局部修改后的版本）运行 python /skills/weekly-skill/svg_proof.py final.svg /app/work/proof --dpi 300，其中 DPI 替换为工单值。编辑任务再加 --before original.svg，并逐项 --protect 锁定元素ID。实际导出 PDF/PNG、命名元素增删改清单、差异图与变化边界，选择符合合同的成品复制到输出目录。需要 Inkscape 或 CairoSVG 或 PyMuPDF，及 Poppler/Pillow；有字体、滤镜或外链资源时优先用设计时的渲染器，核对实际字形，不能把非空图等同于正确图。

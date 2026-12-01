@@ -15,3 +15,5 @@
 独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
 
 答辩材料须能从问题跳回成品页和原材料。python /skills/weekly-skill/qa_cards.py /input talk.pptx cards.json /app/work/cards。每张卡含 id、topic、question、answer、limit（具体适用条件或尚未证明处）、page、page_text（最终页可见短语）、source（见 evidence.py）。用“为什么采用此方法”“对照是否可比”“能否外推”等真实听众问题代替重复摘要。先用结构化证据抽查，再逐句确认回答的主语、对照和结论强度；无可信来源的数字不得进入问答或讲者备注。
+
+核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。

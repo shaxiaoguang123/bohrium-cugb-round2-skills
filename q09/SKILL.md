@@ -2,6 +2,12 @@
 name: presentation-template-transfer
 description: 在指定的真实演示模板中迁移论文内容并验证母版布局、可编辑性及渲染。
 ---
+**运行入口。** 先在 /app/work 运行 python /skills/weekly-skill/case_brief.py /input /app/work/brief.json，读取真实 case、任务说明、材料、工单和列出的源文件。brief 保留原字段、数组顺序和 JSON Pointer，可按工单要求一条条核销。不要拿本 Skill 的合成示例代替案例，也不要为跑完所有辅助脚本耗尽作图/成稿时间。
+
+先回答三个问题并落实到文件：本案要解决的具体科研问题是什么？给出的原始材料能支持哪些对象、论断、数值和不确定性？需要保留原件哪些部分、实际交付哪些可打开文件？从工单挑出约束按生成、编辑、适配分流。优先完成真实产物，再做逆向审查：打开导出件，任选每个主要面板/页的核心结论，独立从源材料重建其方向、条件、分母、单位或证据，修复误差后重新导出。为每一条要求留下 requirement_pointer、实际页/元素、source_locator、已执行动作和可复核结果。将这些有内容的记录并入案例 contract 指定的字段；单纯罗列文件名、哈希或“已验证”不能回答科学问题。
+
+适配时从实际目标模板实例化、按版式角色映射占位符。保持模板页眉页脚、主题色、标题层级及可读字号。逐图判断图片、数据图、矢量图或表格该保留哪种原生形态，保留轴、图例、备注、脚注与裁剪边界。没有合适占位符时选同母版布局并记录几何偏差，禁止整页贴图。
+
 先列 starting-deck 和 target-template 的真实布局/形状，使用 transfer.py 在目标 layout 中重建原生对象和关系，再用 template_audit.py 比对源模板继承。
 
 对最终稿运行 python /skills/weekly-skill/deck_proof.py presentation.pptx /app/work/proof。局部编辑时追加 --before starting-deck.pptx --locked 1 3（仅填工单实际锁定页号）。工具在独立的 LibreOffice 配置目录真实导出 PDF，并对所有页生成 PNG、标出画布外对象、回读文字及备注。检查每张 PNG，修复遮挡或溢出并重新导出。将最终 PDF 而非旧版本复制到约定输出路径。依赖 python-pptx、Pillow、PyMuPDF 与 soffice；工具缺失时使用实际可用渲染器并记录限制。

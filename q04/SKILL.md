@@ -2,6 +2,17 @@
 name: apparatus-and-route
 description: 将已给实验装置或技术路线转成可编辑的部件、接口与阶段图。
 ---
+**运行入口。** 先在 /app/work 运行 python /skills/weekly-skill/case_brief.py /input /app/work/brief.json，读取真实 case、任务说明、材料、工单和列出的源文件。brief 保留原字段、数组顺序和 JSON Pointer，可按工单要求一条条核销。不要拿本 Skill 的合成示例代替案例，也不要为跑完所有辅助脚本耗尽作图/成稿时间。
+
+先回答三个问题并落实到文件：本案要解决的具体科研问题是什么？给出的原始材料能支持哪些对象、论断、数值和不确定性？需要保留原件哪些部分、实际交付哪些可打开文件？从工单挑出约束按生成、编辑、适配分流。优先完成真实产物，再做逆向审查：打开导出件，任选每个主要面板/页的核心结论，独立从源材料重建其方向、条件、分母、单位或证据，修复误差后重新导出。为每一条要求留下 requirement_pointer、实际页/元素、source_locator、已执行动作和可复核结果。将这些有内容的记录并入案例 contract 指定的字段；单纯罗列文件名、哈希或“已验证”不能回答科学问题。
+
+按原装置分别复核部件数量、接口归属、驱动/采集信号与样品流向；放大视图重复绘制的同一件不能算两件。方法路线须说明每个阶段的输入、产物和下一步判断条件；不能从相邻框或连线交点推断接口连通。给出依据不足的未连项。
+
+### 首先判定工单的交付模式
+实际输入存在起始 SVG、需纠错/返修、或要求保留源图时，第一份可交付物必须由原始源文件产生。盘点 viewBox、defs/marker、组 ID、内部变换、单位、数据表和要求保持的对象。执行指定的科学修改，不能只改标题、套色或重画一张泛化流程图。若是生成题，采用材料中真实科学对象、图形语言、比较条件和测量范围，构图需回答任务问题。
+
+对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+
 装置优先处理接口和流向，普通工艺路线优先处理阶段与先后；逐条解释 ports-map.json 中悬空或穿越部件的线路，核对后再导出。
 
 对最终 SVG（含局部修改后的版本）运行 python /skills/weekly-skill/svg_proof.py final.svg /app/work/proof --dpi 300，其中 DPI 替换为工单值。编辑任务再加 --before original.svg，并逐项 --protect 锁定元素ID。实际导出 PDF/PNG、命名元素增删改清单、差异图与变化边界，选择符合合同的成品复制到输出目录。需要 Inkscape 或 CairoSVG 或 PyMuPDF，及 Poppler/Pillow；有字体、滤镜或外链资源时优先用设计时的渲染器，核对实际字形，不能把非空图等同于正确图。

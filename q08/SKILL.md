@@ -2,6 +2,12 @@
 name: academic-talk-storyboard
 description: 为目标听众和时间限制制作可实际演讲的叙事、逐页提示和问答材料。
 ---
+**运行入口。** 先在 /app/work 运行 python /skills/weekly-skill/case_brief.py /input /app/work/brief.json，读取真实 case、任务说明、材料、工单和列出的源文件。brief 保留原字段、数组顺序和 JSON Pointer，可按工单要求一条条核销。不要拿本 Skill 的合成示例代替案例，也不要为跑完所有辅助脚本耗尽作图/成稿时间。
+
+先回答三个问题并落实到文件：本案要解决的具体科研问题是什么？给出的原始材料能支持哪些对象、论断、数值和不确定性？需要保留原件哪些部分、实际交付哪些可打开文件？从工单挑出约束按生成、编辑、适配分流。优先完成真实产物，再做逆向审查：打开导出件，任选每个主要面板/页的核心结论，独立从源材料重建其方向、条件、分母、单位或证据，修复误差后重新导出。为每一条要求留下 requirement_pointer、实际页/元素、source_locator、已执行动作和可复核结果。将这些有内容的记录并入案例 contract 指定的字段；单纯罗列文件名、哈希或“已验证”不能回答科学问题。
+
+把 audience、goal、slot_minutes、Q&A 预算、主张与证据深度写入实际演示稿。每个结果页备注包含带条件的主张、如何读图、与上一页的联系、可能追问；为最难回答的反例指出回到哪一页哪段原始证据，欠证据的解释写为开放问题。不要以朗读标题或堆叠通用答辩模板代替讲稿。
+
 先确定听众、场合与答疑时间，按页编写含来源的可讲句。adapt_talk.py 做时间与前提取舍，rehearse.py 回读备注，qa_cards.py 逐题复核回答与成品页。
 
 对最终稿运行 python /skills/weekly-skill/deck_proof.py presentation.pptx /app/work/proof。局部编辑时追加 --before starting-deck.pptx --locked 1 3（仅填工单实际锁定页号）。工具在独立的 LibreOffice 配置目录真实导出 PDF，并对所有页生成 PNG、标出画布外对象、回读文字及备注。检查每张 PNG，修复遮挡或溢出并重新导出。将最终 PDF 而非旧版本复制到约定输出路径。依赖 python-pptx、Pillow、PyMuPDF 与 soffice；工具缺失时使用实际可用渲染器并记录限制。

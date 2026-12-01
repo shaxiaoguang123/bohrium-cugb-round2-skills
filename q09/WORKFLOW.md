@@ -13,3 +13,5 @@
 独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
 
 使用 python /skills/weekly-skill/template_audit.py target-template.pptx adapted.pptx expected-layouts.json lineage.json。按成品页序提供 [{"layout":"真实模板布局名","required_placeholders":[0]}]。工具沿每页真实 layout→master→theme 关系，比较原模板相应 XML 和实际占位符。故意替换成图表的槽不要列为必须仍存在的 placeholder，改用 mapping.json 的原生图表 ID 验证。名称相同但母版不同的页面会被标记，若模板内有组织方允许的例外须注明来源并渲染核实。
+
+核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。
