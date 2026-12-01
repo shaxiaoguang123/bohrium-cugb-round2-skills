@@ -13,7 +13,9 @@ spec=json.loads(ledger.read_text());issues=[];audit=[]
 for item in spec["objects"]:
     i=item["id"];el=nodes.get(i)
     if el is None:issues.append([i,"object absent"]);continue
-    text=" ".join(t.strip() for t in el.itertext() if t.strip())
+    label=nodes.get(item.get("label_id",i+"-label"))
+    target=label if label is not None else el
+    text=" ".join(t.strip() for t in target.itertext() if t.strip())
     if not item["source"] or (item.get("label") and item["label"] not in text):issues.append([i,"check source or grouped label"])
     audit.append(dict(item,svg_tag=el.tag.split("}")[-1],observed=text))
 ids={e["id"] for e in spec["objects"]}

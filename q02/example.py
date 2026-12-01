@@ -21,5 +21,11 @@ if __name__=="__main__":
             with open("raw.csv","a") as f:f.write("A,b,5\n")
             reject("replicates.py","spec","bad")
             print("Actual raw-point plot, SEM, singleton and repeated-unit rejection verified")
+            Path("limits.csv").write_text("x,series,y,lo,hi\n1,A,4,2,9\n2,A,7,6,11\n")
+            panel=dict(kind="line",title="Measured signal",x="x",y="y",interval=["lo","hi"],error_kind="95% CI",xlabel="Time (s)",ylabel="Response",yscale="log")
+            spec=dict(csv="limits.csv",series="series",panels=[panel]);dump("ci",spec);run("panels.py","ci","ci-out")
+            pt=read("ci-out/point-map.json")["p1-record1"];assert (pt["lower"],pt["upper"],pt["y"],pt["scale"])==(2,9,4,"log")
+            Path("limits.csv").write_text("x,series,y,lo,hi\n1,A,4,0,9\n");reject("panels.py","ci","ci-bad")
+            print("Asymmetric intervals retain both source endpoints; zero lower limit on log axis rejected.")
         finally:
             os.chdir(previous)

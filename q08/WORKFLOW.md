@@ -17,3 +17,9 @@
 答辩材料须能从问题跳回成品页和原材料。python /skills/weekly-skill/qa_cards.py /input talk.pptx cards.json /app/work/cards。每张卡含 id、topic、question、answer、limit（具体适用条件或尚未证明处）、page、page_text（最终页可见短语）、source（见 evidence.py）。用“为什么采用此方法”“对照是否可比”“能否外推”等真实听众问题代替重复摘要。先用结构化证据抽查，再逐句确认回答的主语、对照和结论强度；无可信来源的数字不得进入问答或讲者备注。
 
 核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。
+
+工单提供了真实录音计时/试讲记录时，把对应页的 measured_seconds 写入 timing.json。rehearse.py 保留“计划/实测/差额”三列，区分某一页讲超与整场超时；没计时的页列入 missing_measurements，不用缺页推算实测总长。若总时长相同但结果页超时，依据 overrun_pages 在对应页压缩过渡语、将次要细节移到备份页，保留关键证据和答疑预算。无实测输入时只交计划，另说明演讲者如何试讲校准。
+没有试讲数据也可检查听众是否跟得上：顶层 audience_knows 填题面支持的先验知识，各页 introduces/ requires_concepts 标注首次解释与后续依赖。按实际页序生成 concept_sequence；先用后讲时前移定义或在当页补一句，再重排讲述。相同术语使用同一键，不把字面出现等同于已经解释。
+
+### 从源材料反查成品
+使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。

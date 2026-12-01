@@ -11,12 +11,17 @@ initial={i:s._element.xml for i,s in enumerate(prs.slides,1)}
 for e in edits:
     i=e["page"]
     if not 1<=i<=len(prs.slides) or not e["reason"].strip():raise ValueError("invalid edit scope")
-    shape=next(s for s in prs.slides[i-1].shapes if s.shape_id==e["shape_id"])
-    if "cell" in e:
-        row,col=e["cell"]
-        if row<0 or col<0:raise ValueError("negative table cell")
-        frame=shape.table.cell(row,col).text_frame
-    else:frame=shape.text_frame
+    sl=prs.slides[i-1]
+    if e.get("target")=="notes":
+        if not sl.has_notes_slide or sl.notes_slide.notes_text_frame is None:raise ValueError("no existing speaker notes to patch")
+        frame=sl.notes_slide.notes_text_frame
+    else:
+        shape=next(s for s in sl.shapes if s.shape_id==e["shape_id"])
+        if "cell" in e:
+            row,col=e["cell"]
+            if row<0 or col<0:raise ValueError("negative table cell")
+            frame=shape.table.cell(row,col).text_frame
+        else:frame=shape.text_frame
     para=e["paragraph"]
     if para<0:raise ValueError("negative paragraph")
     p=frame.paragraphs[para]
@@ -40,6 +45,16 @@ for e in edits:
         r.text=prefix+(new if j==0 else "")+suffix
     if p.text!=old_text[:start]+new+old_text[stop:]:raise ValueError("post-edit text mismatch")
     changes.append(dict(e,before=old_text,after=p.text,affected_runs=len(covered)))
+# A sync group is an explicit contract supplied by the case authoring agent, not a
+# global text replacement. Confirm all requested surfaces were present and updated.
+groups={}
+for change in changes:
+    if "sync_group" in change:groups.setdefault(change["sync_group"],[]).append(change)
+for key,group in groups.items():
+    expected=set(group[0]["required_surfaces"])
+    actual={c["surface_id"] for c in group}
+    if len(actual)!=len(group) or actual!=expected or any(set(c["required_surfaces"])!=expected for c in group):
+        raise ValueError("incomplete or duplicate synchronized edits: "+key)
 prs.save(out);saved=Presentation(out);edited={e["page"] for e in edits}
 for i,s in enumerate(saved.slides,1):
     if i not in edited and initial[i]!=s._element.xml:raise ValueError(f"unexpected change on page {i}")

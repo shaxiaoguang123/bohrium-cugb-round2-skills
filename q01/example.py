@@ -21,5 +21,11 @@ if __name__=="__main__":
             assert len(read("out/evidence.json"))==9
             del d["edges"][-1]["feedback"];dump("g",d);reject("layers.py","g","bad")
             print("Branch, join, sourced feedback rendered; unmarked cycle rejected")
+            d=dict(nodes=[dict(id=k,label=k,source="Fig A") for k in ["Input","Control","Measure"]], edges=[{"id":"e1","from":"Input","to":"Control","type":"flow","source":"p1"},{"id":"e2","from":"Control","to":"Measure","type":"flow","source":"p2"},{"id":"fb","from":"Measure","to":"Control","feedback":True,"label":"repeat","type":"flow","source":"p3"}])
+            dump("g",d);run("layers.py","g","out");placed=read("out/placed.json")
+            assert placed["edges"][-1]["return_y"]>max(n["xy"][1]+n["wh"][1]/2 for n in placed["nodes"])
+            dump("topology",dict(objects=d["nodes"],edges=d["edges"]));run("relations.py","out/figure.svg","topology","topology-log")
+            assert not read("topology-log")["issues"] and "fb-label" in Path("out/figure.svg").read_text()
+            print("Feedback lane clears nodes; generated labels can be audited directly.")
         finally:
             os.chdir(previous)

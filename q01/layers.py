@@ -24,10 +24,22 @@ for k in TopologicalSorter(pred).static_order():
     levels[k]=1+max((levels[v] for v in pred[k]),default=-1)
 cols=max(levels.values())+1
 layers=[[k for k in nodes if levels[k]==i] for i in range(cols)]
+# Order each column by its parents' positions to reduce crossings at branch joins.
+positions={}
+for layer in layers:
+    def parent_position(key):
+        parents=pred[key]
+        return sum(positions[k] for k in parents)/len(parents) if parents else .5
+    layer.sort(key=parent_position)
+    positions.update({k:(i+.5)/len(layer) for i,k in enumerate(layer)})
+returns=[e for e in g["edges"] if e.get("feedback")]
+margin=min(.28,.08+.04*len(returns)) if returns else 0.
+for idx,e in enumerate(returns):
+    e["return_y"]=1-margin*(idx+.5)/len(returns)
 for col,layer in enumerate(layers):
     for row,k in enumerate(layer):
         n=nodes[k]
-        n.update(xy=[(col+.5)/cols,1-(row+.5)/len(layer)],wh=[.72/cols,.49/max(map(len,layers))])
+        n.update(xy=[(col+.5)/cols,(1-margin)*(1-(row+.5)/len(layer))],wh=[.72/cols,.49*(1-margin)/max(map(len,layers))])
         n["label"]="\n".join(textwrap.wrap(n["label"],width=21,break_on_hyphens=False))
 g.setdefault("size",[max(6,cols*2.6),max(4,max(map(len,layers))*1.6)])
 a.out.mkdir(exist_ok=True,parents=True)

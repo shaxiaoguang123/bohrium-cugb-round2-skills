@@ -19,7 +19,18 @@ for item in plan.get("append",[]):
     for idx,text in item["slots"].items():slide.placeholders[int(idx)].text=text
     for pic in item.get("pictures",[]):
         from pptx.util import Inches
-        slide.shapes.add_picture(str(a.plan.parent/pic["file"]),Inches(pic["x"]),Inches(pic["y"]),width=Inches(pic["width"]))
+        from pptx.util import Pt
+        from PIL import Image
+        path=a.plan.parent/pic["file"];x,y=Inches(pic["x"]),Inches(pic["y"])
+        bw=Inches(pic["width"]);bh=Inches(pic["height"]) if "height" in pic else prs.slide_height-y
+        with Image.open(path) as im:iw,ih=im.size
+        caption=pic.get("caption");caption_h=Inches(pic.get("caption_height",.32)) if caption else 0
+        if min(bw,bh-caption_h)<=0 or min(x,y)<0 or x+bw>prs.slide_width or y+bh>prs.slide_height:raise ValueError("image/caption slot outside slide")
+        scale=min(bw/iw,(bh-caption_h)/ih);pw,ph=round(iw*scale),round(ih*scale)
+        slide.shapes.add_picture(str(path),x+(bw-pw)//2,y,pw,ph)
+        if caption:
+            box=slide.shapes.add_textbox(x,y+ph,bw,caption_h)
+            box.text_frame.text=caption;box.text_frame.paragraphs[0].font.size=Pt(pic.get("caption_pt",11))
     slide.notes_slide.notes_text_frame.text=item["notes"]
 if len(prs.slides)!=plan["total"]:raise ValueError("slide count differs from workorder")
 if not a.out or a.out.resolve()==a.input.resolve():raise ValueError("use separate output file")

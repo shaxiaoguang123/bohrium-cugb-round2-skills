@@ -38,11 +38,24 @@ else:
         if not (w>0 and h>0 and w/2<=x<=1-w/2 and h/2<=y<=1-h/2):raise ValueError("out of bounds "+n["id"])
         patch=FancyBboxPatch((x-w/2,y-h/2),w,h,boxstyle="round,pad=0.006",facecolor=n.get("fill","#e7f1f3"),edgecolor="#245066",zorder=3)
         ax.add_patch(patch);record(n,patch);nodes[n["id"]]=(n["xy"],patch)
-        ax.text(x,y,n["label"],ha="center",va="center",zorder=4,fontsize=n.get("fontsize",11))
+        label=ax.text(x,y,n["label"],ha="center",va="center",zorder=4,fontsize=n.get("fontsize",11))
+        label.set_gid(n["id"]+"-label")
     styles={"flow":"-|>","activation":"-|>","inhibition":"-[","association":"-","transport":"->"}
     for e in s["edges"]:
         (u,pa),(v,pb)=nodes[e["from"]],nodes[e["to"]]
         ar=FancyArrowPatch(u,v,patchA=pa,patchB=pb,arrowstyle=styles[e["type"]],mutation_scale=13,connectionstyle="arc3,rad="+str(e.get("bend",0)),linestyle="--" if e.get("uncertain") else "-",color="#364952",zorder=2)
+        if "return_y" in e:
+            from matplotlib.path import Path as DrawPath
+            lane=e["return_y"]
+            hu=pa.get_height()/2;hv=pb.get_height()/2
+            offset=.035 if u==v else 0.
+            points=[(u[0]-offset,u[1]+hu),(u[0]-offset,lane),(v[0]+offset,lane),(v[0]+offset,v[1]+hv)]
+            ar=FancyArrowPatch(path=DrawPath(points),arrowstyle=styles[e["type"]],mutation_scale=13,
+                               linestyle="--" if e.get("uncertain") else "-",color="#364952",zorder=2)
+        if e.get("label"):
+            xy=e.get("label_xy",[(u[0]+v[0])/2,e.get("return_y",(u[1]+v[1])/2)])
+            ax.annotate(e["label"],xy,xytext=(0,3),textcoords="offset points",ha="center",fontsize=8,
+                        bbox=dict(fc="white",ec="none",pad=1)).set_gid(e["id"]+"-label")
         ax.add_patch(ar);record(e,ar)
 ax.set_title(s.get("title",""))
 if s.get("legend"):fig.text(.02,.01,s["legend"],fontsize=9)

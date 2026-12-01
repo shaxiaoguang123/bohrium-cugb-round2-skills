@@ -23,5 +23,16 @@ if __name__=="__main__":
             q=Presentation("presentation.pptx");assert len(q.slides[0].shapes)>2 and read("out/paper-map.json")[0]["evidence"][0]["asset"].endswith(".png")
             ref["quote"]="Missing quote";dump("g",g);reject("paper_assets.py","paper.pdf","g","bad")
             print("Actual PDF crop, excerpt anchor, native slide placement and absent quote rejection verified")
+            import fitz
+            from PIL import Image
+            from pptx import Presentation
+            pdf=fitz.open();pg=pdf.new_page(width=250,height=180);pg.insert_text((20,20),"Measured signal");pg.draw_rect(fitz.Rect(40,80,110,130),color=None,fill=(1,0,0));pg.set_rotation(90);crop=list(fitz.Rect(45,85,105,125)*pg.rotation_matrix);pdf.save("rotated.pdf");pdf.close()
+            p=Presentation();p.slides.add_slide(p.slide_layouts[0]).shapes.title.text="Retained cover";p.save("withcover.pptx")
+            ref=dict(page=1,quote="Measured signal",crop=crop,place=dict(x=1,y=2,width=4,height=2),caption="Fig. 1 · measured region")
+            g=dict(total=2,slides=[dict(role="result",claim="Shown region",layout=1,slots={"0":"Result"},notes="Condition A.",evidence=[ref])]);dump("rotate",g)
+            run("paper_assets.py","rotated.pdf","rotate","rot");mapped=read("rot/paper-map.json")[0];assert mapped["slide"]==2 and mapped["evidence"][0]["page_rotation"]==90
+            im=Image.open(Path("rot")/mapped["evidence"][0]["asset"]).convert("RGB");assert im.getpixel((im.width//2,im.height//2))[0]>230 and im.getpixel((im.width//2,im.height//2))[1]<40
+            run("slides.py","withcover.pptx","rot/deck-plan.json","rotated.pptx");pg=Presentation("rotated.pptx").slides[1];assert any(s.has_text_frame and "Fig. 1" in s.text for s in pg.shapes)
+            print("Rotated PDF crop verified by pixel colour; retained-cover page numbering and editable figure caption verified.")
         finally:
             os.chdir(previous)

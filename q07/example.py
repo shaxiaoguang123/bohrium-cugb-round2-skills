@@ -22,5 +22,11 @@ if __name__=="__main__":
             q=Presentation("out.pptx");cell=q.slides[0].shapes[-1].table.cell(0,0);assert cell.text=="Dose: 10 mg; stable" and cell.text_frame.paragraphs[0].runs[-1].font.bold and q.slides[1].shapes.title.text=="Protected" and read("out.changes.json")[0]["affected_runs"]==2
             reject("patch_deck.py","out.pptx","plan","bad.pptx")
             print("Cross-run native table edit, suffix styling and protected slide preserved; stale workorder rejected")
+            from pptx import Presentation
+            p=Presentation();sl=p.slides.add_slide(p.slide_layouts[0]);sl.shapes.title.text="12 mV";sl.notes_slide.notes_text_frame.text="Observed 12 mV.";p.save("sync.pptx")
+            base=dict(page=1,paragraph=0,old="12 mV",new="10 mV",reason="source table correction",sync_group="amplitude",required_surfaces=["caption","notes"])
+            ops=[dict(base,surface_id="caption",shape_id=sl.shapes.title.shape_id),dict(base,surface_id="notes",target="notes")];dump("sync",ops);run("patch_deck.py","sync.pptx","sync","fixed.pptx");pg=Presentation("fixed.pptx").slides[0];assert pg.shapes.title.text=="10 mV" and pg.notes_slide.notes_text_frame.text=="Observed 10 mV."
+            dump("missing",ops[:1]);reject("patch_deck.py","sync.pptx","missing","incomplete.pptx");assert not Path("incomplete.pptx").exists()
+            print("Atomic notes and caption change verified; missing required surface produced no output deck.")
         finally:
             os.chdir(previous)

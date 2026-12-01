@@ -43,6 +43,18 @@ def evidence(path,ref):
         return table(path)[n-1][ref["column"]]
     return source_text(path,ref.get("page"))
 
+def matches(fragment,text):
+    """Require complete numerical tokens on both sides of a quoted fragment."""
+    query=norm(fragment)
+    if not query:return False
+    full=norm(text)
+    numeric=r"[+＋−-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.][0-9]+)?(?:[eE][+−-]?[0-9]+)?|[+−-]?[.][0-9]+(?:[eE][+-]?[0-9]+)?"
+    spans=[m.span() for m in re.finditer(numeric,full)]
+    for hit in re.finditer(re.escape(query),full):
+        if not any(start<hit.start()<end or start<hit.end()<end for start,end in spans):
+            return True
+    return False
+
 def ppt_text(shapes):
     chunks=[]
     for sh in shapes:
@@ -75,7 +87,7 @@ def audit(root,claims,editable):
         if not path.is_relative_to(root):raise ValueError("source outside the declared source root")
         try:
             excerpt=norm(evidence(path,ref));requested=norm(ref["quote"])
-            if not requested or requested not in excerpt:issues.append("source quote missing at declared locator")
+            if not matches(requested,excerpt):issues.append("source quote missing at declared locator")
         except (KeyError,IndexError,OSError,ValueError,TypeError) as e:issues.append("source unreadable: "+str(e))
         if deck is None:
             node=elems.get(target["id"])
@@ -89,7 +101,7 @@ def audit(root,claims,editable):
                 sh=[x for x in sl.shapes if x.shape_id==target["shape_id"]] if "shape_id" in target else sl.shapes
                 if "shape_id" in target and not sh:issues.append("missing shape")
                 actual=ppt_text(sh)
-        if target.get("text") and norm(target["text"]) not in norm(actual):issues.append("visible text differs from claim ledger")
+        if target.get("text") and not matches(target["text"],actual):issues.append("visible text differs from claim ledger")
         checks.append(dict(c,locator_check="review" if issues else "located",issues=issues))
     return {"artifact":editable.name,"artifact_sha256":hashlib.sha256(editable.read_bytes()).hexdigest(),"claims":checks,
             "review_ids":[r["id"] for r in checks if r["issues"]]}

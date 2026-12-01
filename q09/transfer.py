@@ -3,9 +3,36 @@ import io,json,sys
 from copy import deepcopy
 from pathlib import Path
 from pptx import Presentation
+from pptx.oxml.ns import qn
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.chart.data import CategoryChartData
+
+def copy_scientific_text(source,target):
+    """Keep scientific inline semantics while inheriting the destination typography."""
+    target.clear()
+    for i,para in enumerate(source.paragraphs):
+        dest=target.paragraphs[0] if i==0 else target.add_paragraph()
+        dest.level=para.level
+        for child in para._p:
+            if child.tag==qn("a:br"):
+                dest.add_line_break();continue
+            if child.tag in (qn("a:pPr"),qn("a:endParaRPr")):continue
+            if child.tag!=qn("a:r"):raise ValueError("source has a field or inline object; reconcile explicitly")
+            run=dest.add_run();run.text=child.findtext(qn("a:t")) or ""
+            prop=child.find(qn("a:rPr"))
+            if prop is None:continue
+            newprop=run._r.get_or_add_rPr()
+            for k in ("baseline","b","i","u","strike","lang","altLang"):
+                if prop.get(k) is not None:newprop.set(k,prop.get(k))
+            for lk in prop:
+                if lk.tag==qn("a:hlinkClick"):
+                    rid=lk.get(qn("r:id"))
+                    if not rid or lk.get("action"):raise ValueError("action or slide links require an explicit remap")
+                    rel=source.part.rels[rid]
+                    if not rel.is_external:raise ValueError("internal hyperlink requires page mapping")
+                    run.hyperlink.address=rel.target_ref
+                if lk.tag==qn("a:hlinkMouseOver"):raise ValueError("hover link requires explicit mapping")
 
 src,template,plan,out=map(Path,sys.argv[1:])
 if out.resolve() in {src.resolve(),template.resolve()}:raise ValueError("keep both inputs")
@@ -32,11 +59,12 @@ for row in s["pages"]:
         if sh.has_table:
             tab=sh.table;nr,nc=len(tab.rows),len(tab.columns)
             target=dest.shapes.add_table(nr,nc,l,t,w,h).table
+            for j,col in enumerate(tab.columns):target.columns[j].width=round(w*col.width/sum(c.width for c in tab.columns))
             for i in range(nr):
                 for j in range(nc):
                     cell=tab.cell(i,j)
                     if cell.is_merge_origin:target.cell(i,j).merge(target.cell(i+cell.span_height-1,j+cell.span_width-1))
-                    if not cell.is_spanned:target.cell(i,j).text=cell.text
+                    if not cell.is_spanned:copy_scientific_text(cell.text_frame,target.cell(i,j).text_frame)
             kind="native table"
         elif sh.has_chart:
             chart=sh.chart
@@ -55,14 +83,13 @@ for row in s["pages"]:
             chart_xml.get_or_add_externalData().rId=target_id
             kind="native chart with embedded workbook"
         elif sh.shape_type==MSO_SHAPE_TYPE.PICTURE:
-            if any(abs(v)>.001 for v in (sh.crop_left,sh.crop_top,sh.crop_right,sh.crop_bottom)):raise ValueError("source crop requires explicit reconciliation")
-            iw,ih=sh.image.size;scale=min(w/iw,h/ih);pw,phh=int(iw*scale),int(ih*scale)
-            dest.shapes.add_picture(io.BytesIO(sh.image.blob),int(l+(w-pw)/2),int(t+(h-phh)/2),pw,phh);kind="picture"
+            if sh.rotation:raise ValueError("rotated picture needs explicit placement")
+            scale=min(w/sh.width,h/sh.height);pw,phh=round(sh.width*scale),round(sh.height*scale)
+            pic=dest.shapes.add_picture(io.BytesIO(sh.image.blob),int(l+(w-pw)/2),int(t+(h-phh)/2),pw,phh)
+            pic.crop_left,pic.crop_top,pic.crop_right,pic.crop_bottom=sh.crop_left,sh.crop_top,sh.crop_right,sh.crop_bottom
+            kind="picture"
         elif sh.has_text_frame and ph.has_text_frame:
-            tf=ph.text_frame;tf.clear()
-            for i,para in enumerate(sh.text_frame.paragraphs):
-                target=tf.paragraphs[0] if i==0 else tf.add_paragraph()
-                target.text=para.text;target.level=para.level
+            copy_scientific_text(sh.text_frame,ph.text_frame)
             kind="theme text"
         else:raise ValueError("unsupported source object: "+sh.name)
         if kind!="theme text":ph._element.getparent().remove(ph._element)

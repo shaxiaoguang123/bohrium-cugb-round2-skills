@@ -1,5 +1,5 @@
 """Compose a one-page graphical abstract with an evidence-backed result panel."""
-import csv,json,math,sys,textwrap
+import csv,json,math,sys,textwrap,re
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
@@ -7,7 +7,11 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch
 cfg=Path(sys.argv[1]);s=json.loads(cfg.read_text());out=Path(sys.argv[2])
 plt.rcParams.update({"svg.fonttype":"none","pdf.fonttype":42,"font.family":s.get("font","DejaVu Sans")})
-fig=plt.figure(figsize=s.get("size",[11,5.5]),layout="constrained")
+page_mm=s.get("size_mm")
+if page_mm and (len(page_mm)!=2 or min(page_mm)<=0):raise ValueError("size_mm must contain two positive dimensions")
+size=[v/25.4 for v in page_mm] if page_mm else s.get("size",[11,5.5])
+fig=plt.figure(figsize=size,layout="constrained")
+text_panels=[]
 grid=fig.add_gridspec(2,3,width_ratios=[1,1,1.45],height_ratios=[3,1])
 fig.suptitle(s["title"],fontsize=16,weight="bold")
 mapping={}
@@ -17,7 +21,9 @@ for col,key in enumerate(("question","method","result","conclusion")):
     ax=fig.add_subplot(grid[0,col] if col<3 else grid[1,:]);ax.set_axis_off()
     ax.set_title(row.get("heading",key.title()),loc="left",color="#24616c",fontsize=11)
     width=24 if col<2 else 38 if col==2 else 95
-    ax.text(0,.97,textwrap.fill(row["text"],width),va="top",wrap=False,transform=ax.transAxes,fontsize=10)
+    body=ax.text(0,.97,row["text"],va="top",transform=ax.transAxes,fontsize=s.get("body_pt",10))
+    body.set_gid(key+"-claim")
+    text_panels.append((key,ax,body,row["text"],.69 if row.get("steps") else .63 if row.get("source_panel") or row.get("series") else .02))
     mapping[key]=dict(row)
     if key=="method" and row.get("steps"):
         steps=row["steps"]
@@ -62,6 +68,31 @@ for col,key in enumerate(("question","method","result","conclusion")):
         for i,b in enumerate(bars,2):b.set_gid("result-record-"+str(i))
         chart.tick_params(labelsize=8);chart.spines[["right","top"]].set_visible(False)
         mapping["result"]["source_records"]=[dict(csv_record=i,category=k,value=v) for i,(k,v) in enumerate(zip(cats,vals),2)]
+# Wrap against the measured printable width, including scripts without word spaces.
+for _,_,body,_,_ in text_panels:body.set_in_layout(False)
+fig.canvas.draw()
+renderer=fig.canvas.get_renderer()
+review=[]
+for key,ax,body,text,floor in text_panels:
+    font=body.get_fontproperties()
+    available=ax.get_window_extent(renderer).width*.97
+    tokens=re.findall(r"[\u2e80-\u9fff]|[^\s\u2e80-\u9fff]+|[ \t]+|\n",text)
+    lines=[];line=""
+    for token in tokens:
+        if token=="\n":
+            lines.append(line.rstrip());line="";continue
+        trial=line+token
+        if line.strip() and renderer.get_text_width_height_descent(trial,font,False)[0]>available:
+            lines.append(line.rstrip());line=token.lstrip()
+        else:line=trial
+    lines.append(line.rstrip());body.set_text("\n".join(lines))
+    bounds=body.get_window_extent(renderer);limit=ax.transAxes.transform((0,floor))[1]
+    if bounds.width>available+1 or bounds.y0<limit:review.append(key)
+    mapping[key]["claim_id"]=key+"-claim"
+    mapping[key]["print_lines"]=lines
 out.mkdir(parents=True,exist_ok=True)
 for ext in ("svg","pdf","png"):fig.savefig(out/("abstract."+ext),dpi=s.get("dpi",240))
 (out/"panel-map.json").write_text(json.dumps(mapping,ensure_ascii=False,indent=2))
+
+(out/"print-check.json").write_text(json.dumps({"size_mm":[round(v*25.4,2) for v in size],"body_pt":s.get("body_pt",10),"review_panels":review},indent=2))
+if review:raise SystemExit("Print proof needs shorter copy or a revised layout: "+", ".join(review))

@@ -14,3 +14,10 @@
 独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
 
 多图/多系列以原表为唯一数值来源。python /skills/weekly-skill/panels.py spec.json OUT；spec 含 csv、series（系列列名）、panels，每项例如 {"title":"a · Signal","kind":"bar","where":{"phase":"test"},"x":"condition","y":"mean","error":"se","error_kind":"SEM across independent samples","xlabel":"Condition","ylabel":"Signal (mV)"}。kind 也支持 scatter、line。组色在多面板保持一致，每个柱或点都有来自原 CSV 数据记录的 SVG id。用 point-map.json 对照首末值、极值、单位、误差解释和筛选条件；折线重复 x 或柱图重复类别时先厘清实验单位，不能将重复误作独立系列。
+
+非对称区间用 interval=["lower","upper"] 和 error_kind（如原文给出的 95% CI），上下界按**端点**读取。point-map.json 保存每个点的实际 lower、upper、字段和轴尺度。宽度不相等的置信区间不可替成对称误差。对正值跨数量级数据可用 yscale="log" 的散点或折线；任一端点非正即停止并改选不会丢失观测的编码。只在来源确实支持时使用连续连线。
+
+对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+
+### 从源材料反查成品
+使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。

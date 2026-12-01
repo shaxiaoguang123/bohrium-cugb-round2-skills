@@ -6,7 +6,9 @@ import fitz
 def norm(text):return " ".join(text.split()).casefold()
 paper,plan,out=map(Path,sys.argv[1:]);out.mkdir(parents=True,exist_ok=True)
 spec=json.loads(plan.read_text());assets=[];pages=[];doc=fitz.open(paper)
-for i,item in enumerate(spec["slides"],1):
+retained=spec["total"]-len(spec["slides"])
+if retained<0:raise ValueError("planned slides exceed requested total")
+for i,item in enumerate(spec["slides"],retained+1):
     slide={"layout":item["layout"],"slots":item["slots"],"notes":item["notes"],"pictures":[]}
     evidence=[]
     for j,ref in enumerate(item["evidence"],1):
@@ -14,13 +16,15 @@ for i,item in enumerate(spec["slides"],1):
         if not isinstance(number,int) or not 1<=number<=len(doc):raise ValueError("invalid physical PDF page")
         page=doc[number-1];q=ref["quote"]
         if not norm(q) or norm(q) not in norm(page.get_text("text")):raise ValueError(f"slide {i}: quote not located on PDF page {number}; inspect OCR or correct locator")
-        record=dict(ref,slide=i,pdf=paper.name)
+        record=dict(ref,slide=i,pdf=paper.name,page_rotation=page.rotation)
+        hits=page.search_for(q)
+        record["quote_boxes_displayed"]=[list(rect*page.rotation_matrix) for rect in hits]
         if "crop" in ref:
-            if page.rotation:raise ValueError("normalize page rotation before specifying crop coordinates")
             box=fitz.Rect(ref["crop"])
             if box.is_empty or box.is_infinite or not page.rect.contains(box):raise ValueError(f"slide {i}: crop outside page")
             image=f"slide-{i}-evidence-{j}.png";page.get_pixmap(clip=box,dpi=180,alpha=False).save(out/image)
-            slot=ref["place"];slide["pictures"].append(dict(file=image,x=slot["x"],y=slot["y"],width=slot["width"]))
+            slot=ref["place"];slide["pictures"].append(dict(slot,file=image))
+            if "caption" in ref:slide["pictures"][-1]["caption"]=ref["caption"]
             record["asset"]=image
         evidence.append(record)
     if not evidence:raise ValueError(f"slide {i} missing paper evidence")

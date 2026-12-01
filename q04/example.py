@@ -19,5 +19,12 @@ if __name__=="__main__":
             g=dict(components=[comp("Sensor",.1,"out"),comp("Meter",.65,"in")],connections=[{"id":"line","from":"Sensor.pin","to":"Meter.pin","source":"p1 pin diagram","via":[[.5,.65]]}]);dump("g",g);run("ports.py","g","out");r=read("out/ports-map.json");assert not r["review"] and len(r["connections"][0]["polyline"])==3
             g["components"][1]["ports"][0]["kind"]="energy";dump("g",g);reject("ports.py","g","bad")
             print("Named-port route and source ledger rendered; incompatible energy/signal connection rejected")
+            def component(k,x,side,direction):
+                return dict(id=k,label=k,box=[x,.4,.15,.2],source="drawing p2",ports=[dict(id="pin",kind="signal",side=side,direction=direction,offset=.5)])
+            g=dict(components=[component("Sensor",.05,"R","out"),dict(id="Screen",label="Screen",box=[.4,.28,.2,.45],source="p2",ports=[]),component("Meter",.8,"L","in")],connections=[{"id":"link","from":"Sensor.pin","to":"Meter.pin","source":"p2","route":"orthogonal"}])
+            dump("auto",g);run("ports.py","auto","routes");r=read("routes/ports-map.json");line=r["connections"][0]["polyline"]
+            assert not r["review"] and len(line)>=4 and all(a[0]==b[0] or a[1]==b[1] for a,b in zip(line,line[1:]))
+            g["connections"][0]["via"]=[[.5,.8]];dump("mixed",g);reject("ports.py","mixed","bad")
+            print("Confirmed connection routed around central obstacle; conflicting manual route rejected.")
         finally:
             os.chdir(previous)

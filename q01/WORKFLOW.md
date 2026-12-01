@@ -14,3 +14,10 @@
 独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
 
 已有示意图优先保留原始画布、分层和连接器。以真实 ID 建 objects=[{id,label,source}]（label 仅用于包含该文字的组），edges=[{id,from,to,type,source}]，运行 python /skills/weekly-skill/relations.py final.svg topology.json topology-check.json。逐边比较源材料的关系方向与成品箭头位置；observed_markers 为空时可能为路径绘制的箭头，须查看端点，不能据此断定无箭头。编辑时对锁定组做前后逐 ID 核对并保存局部变更区域。
+
+多支路时 layers.py 按前驱重排，反馈边单列在顶部回路带；用 feedback=true 指明有证据的反馈。对自环、回路和长跨层边，在渲染页检查竖段是否穿过中间节点，需要时调整节点位置或在源图直接修线。edge.label 和可选 label_xy 保留条件/关系。生成图中节点形状 ID 与 “节点ID-label” 可单独定位，relations.py 自动反查对应标签，原图使用 label_id 指向实际文本组。
+
+对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+
+### 从源材料反查成品
+使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。

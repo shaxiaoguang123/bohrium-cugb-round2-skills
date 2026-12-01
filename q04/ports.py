@@ -34,6 +34,47 @@ def crosses_interior(u,v,box):
         low=max(low,t1);high=min(high,t2)
         if low>=high:return False
     return True
+def route_ports(a,pa,b,pb,components,gap):
+    from heapq import heappop,heappush
+    if not 0<gap<.1:raise ValueError("clearance must be between 0 and .1 canvas units")
+    normals={"L":(-1,0),"R":(1,0),"B":(0,-1),"T":(0,1)}
+    def stub(pt,side):
+        dx,dy=normals[side]
+        return round(pt[0]+gap*dx,8),round(pt[1]+gap*dy,8)
+    start,goal=stub(a,pa["side"]),stub(b,pb["side"])
+    boxes=[c["box"] for c in components]
+    if any(crosses_interior(u,v,box) for u,v in [(a,start),(goal,b)] for box in boxes):
+        raise ValueError("another component blocks the port exit")
+    xs={start[0],goal[0]};ys={start[1],goal[1]}
+    for x,y,w,h in boxes:
+        xs.update((round(x-gap,8),round(x+w+gap,8)));ys.update((round(y-gap,8),round(y+h+gap,8)))
+    xs=sorted(x for x in xs if 0<=x<=1);ys=sorted(y for y in ys if 0<=y<=1)
+    if any(not 0<=n<=1 for n in (*start,*goal)):raise ValueError("port exits outside canvas")
+    origin=(xs.index(start[0]),ys.index(start[1]),"")
+    todo=[(0.,origin)];dist={origin:0.};prev={}
+    while todo:
+        cost,state=heappop(todo)
+        if cost!=dist[state]:continue
+        i,j,axis=state;pt=(xs[i],ys[j])
+        if pt==goal:
+            path=[b,pt]
+            while state in prev:
+                state=prev[state];path.append((xs[state[0]],ys[state[1]]))
+            path.append(a);path.reverse();simple=[]
+            for pt in path:
+                if simple and pt==simple[-1]:continue
+                if len(simple)>1 and ((simple[-2][0]==simple[-1][0]==pt[0]) or (simple[-2][1]==simple[-1][1]==pt[1])):simple.pop()
+                simple.append(pt)
+            return simple
+        for di,dj,orient in [(1,0,"x"),(0,1,"y"),(-1,0,"x"),(0,-1,"y")]:
+            ni,nj=i+di,j+dj
+            if not (0<=ni<len(xs) and 0<=nj<len(ys)):continue
+            dest=(xs[ni],ys[nj])
+            if any(crosses_interior(pt,dest,box) for box in boxes):continue
+            step=abs(pt[0]-dest[0])+abs(pt[1]-dest[1])+(.025 if axis and axis!=orient else 0)
+            nxt=(ni,nj,orient);new=cost+step
+            if new<dist.get(nxt,float("inf")):dist[nxt]=new;prev[nxt]=state;heappush(todo,(new,nxt))
+    raise ValueError("no orthogonal path found; rearrange drawing or specify verified via points")
 connected=set()
 for e in s["connections"]:
     if not e["source"] or e["id"] in seen:raise ValueError("unsourced or duplicate connection")
@@ -41,6 +82,9 @@ for e in s["connections"]:
     a,pa=ports[e["from"]];b,pb=ports[e["to"]]
     if pa["direction"]=="in" or pb["direction"]=="out" or pa["kind"]!=pb["kind"]:raise ValueError("incompatible port directions/types: "+e["id"])
     color,ls=styles[pa["kind"]];pts=[a,*e.get("via",[]),b]
+    if e.get("route")=="orthogonal":
+        if "via" in e:raise ValueError("choose manual via or orthogonal router")
+        pts=route_ports(a,pa,b,pb,s["components"],float(s.get("clearance",.025)))
     for i,(u,v) in enumerate(zip(pts,pts[1:])):
         if tuple(u)==tuple(v):raise ValueError("zero-length route segment")
         if not all(0<=value<=1 for point in (u,v) for value in point):raise ValueError("route outside canvas")

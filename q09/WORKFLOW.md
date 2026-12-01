@@ -15,3 +15,8 @@
 使用 python /skills/weekly-skill/template_audit.py target-template.pptx adapted.pptx expected-layouts.json lineage.json。按成品页序提供 [{"layout":"真实模板布局名","required_placeholders":[0]}]。工具沿每页真实 layout→master→theme 关系，比较原模板相应 XML 和实际占位符。故意替换成图表的槽不要列为必须仍存在的 placeholder，改用 mapping.json 的原生图表 ID 验证。名称相同但母版不同的页面会被标记，若模板内有组织方允许的例外须注明来源并渲染核实。
 
 核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。
+
+迁移正文/表格时继承目标字号与字体，同时保留 run 级上下标、斜体、粗体、删除线、显式软换行与普通外部超链接，并据目标包重新绑定关系。原生图像按已有显示比例和四边 crop 迁移，避免把被裁掉的论文图注重新露出或误裁刻度。源稿的内部跳页链接、动态域和旋转图片应按页映射单独处理，不能悄悄降级为普通文本。回读成品，逐项检查负指数、化学计量下标和所有特殊单位。
+
+### 从源材料反查成品
+使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。

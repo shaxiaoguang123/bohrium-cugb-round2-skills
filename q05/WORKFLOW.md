@@ -14,3 +14,10 @@ python /skills/weekly-skill/abstract.py abstract.json OUT 输出一页 SVG/PDF/P
 独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
 
 核心结果为显微图、实测图像或原论文曲线、且材料未提供足够数据时，在 result 或 method 内使用 source_panel={"file":"paper.pdf","page":3,"crop":[x0,y0,x1,y1]}。PDF 坐标以原页左上为原点，PNG/JPEG 用像素框。abstract.py 将真实选区置入单页，并记录源文件哈希与裁剪尺寸；标题与结论仍是可编辑文字。保留原比例尺、图例、单位及误差说明；截图内容标“来源图像”，不要从像素反推精确数值。若原文给出结构化数据且任务要求可编辑曲线，改用原数据重绘。
+
+期刊规定宽高时填写 size_mm=[宽,高]，body_pt 为最终印刷磅数。abstract.py 以实际字体和画布测量文字，不靠固定字符数猜换行，给中英文各面板输出稳定 claim ID、实际行数及 print-check.json。文字侵入图表、原图或方法区时仍保留真实导出件，返回待修面板；优先精简冗词或改布局，重新导出后再标完成。不可为通过检查而删除比较条件、单位或限制。
+
+对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+
+### 从源材料反查成品
+使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
