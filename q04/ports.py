@@ -23,6 +23,17 @@ for c in s["components"]:
         point={"L":(x,y+t*h),"R":(x+w,y+t*h),"T":(x+t*w,y+h),"B":(x+t*w,y)}[p["side"]]
         ports[k]=(point,p);ax.plot(*point,marker="o",color="#29424e",ms=3)
         ax.annotate(p["id"],point,xytext=(2,4),textcoords="offset points",fontsize=7)
+def crosses_interior(u,v,box):
+    x,y,w,h=box;low,high=0.0,1.0
+    for start,end,minimum,maximum in zip(u,v,(x+1e-7,y+1e-7),(x+w-1e-7,y+h-1e-7)):
+        direction=end-start
+        if abs(direction)<1e-12:
+            if start<minimum or start>maximum:return False
+            continue
+        t1,t2=sorted(((minimum-start)/direction,(maximum-start)/direction))
+        low=max(low,t1);high=min(high,t2)
+        if low>=high:return False
+    return True
 connected=set()
 for e in s["connections"]:
     if not e["source"] or e["id"] in seen:raise ValueError("unsourced or duplicate connection")
@@ -32,6 +43,10 @@ for e in s["connections"]:
     color,ls=styles[pa["kind"]];pts=[a,*e.get("via",[]),b]
     for i,(u,v) in enumerate(zip(pts,pts[1:])):
         if tuple(u)==tuple(v):raise ValueError("zero-length route segment")
+        if not all(0<=value<=1 for point in (u,v) for value in point):raise ValueError("route outside canvas")
+        for component in s["components"]:
+            if crosses_interior(u,v,component["box"]):
+                check.append(f"{e['id']} segment {i+1} crosses {component['id']} interior; check port and reroute")
         ar=FancyArrowPatch(u,v,arrowstyle="-|>" if i==len(pts)-2 else "-",mutation_scale=12,color=color,linestyle=ls,linewidth=1.5)
         ar.set_gid(e["id"]+"-seg"+str(i));ax.add_patch(ar)
     connected.update((e["from"],e["to"]));links.append(dict(e,kind=pa["kind"],polyline=pts))

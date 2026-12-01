@@ -2,17 +2,21 @@
 name: apparatus-and-route
 description: 将已给实验装置或技术路线转成可编辑的部件、接口与阶段图。
 ---
-## 有接口的装置图
-普通设备按真实部件及接口建模，python /skills/weekly-skill/ports.py layout.json OUT。components 每项含 id、label、source、box=[左,底,宽,高]（0–1）与 ports，如 {"id":"out","side":"R","offset":0.5,"kind":"signal","direction":"out"}。connections 每项含 id、from、to（如 sensor.out、meter.in）、source，可用 via 指定折点避开部件。物料、能量、信号各有独立线型。查看 ports-map.json 核对每个连接的实际折线、来源、接口方向和未接端口；开放端有明确依据时写 open_reason。无资料说明的管路不补线。
+装置优先处理接口和流向，普通工艺路线优先处理阶段与先后；逐条解释 ports-map.json 中悬空或穿越部件的线路，核对后再导出。
 
-先区分装置空间图与方法路线图。装置以部件清单、已有接口标签与位置作依据，逐端记录物料、信号或能量流，不从物理邻近推断管路。缺尺寸标非按比例，未给接口保留问号。路线按实际输入、阶段、分支条件、输出和回退组织，区分并行与串行，阶段编号与原文一致。用不同线型和端点而非仅颜色区分流向，图例逐项配对。验收时逐件计数、逐端追踪，记录增删部件或改向。仅处理普通科研设备和非危险流程。
+对最终 SVG（含局部修改后的版本）运行 python /skills/weekly-skill/svg_proof.py final.svg /app/work/proof --dpi 300，其中 DPI 替换为工单值。编辑任务再加 --before original.svg，并逐项 --protect 锁定元素ID。实际导出 PDF/PNG、命名元素增删改清单、差异图与变化边界，选择符合合同的成品复制到输出目录。需要 Inkscape 或 CairoSVG 或 PyMuPDF，及 Poppler/Pillow；有字体、滤镜或外链资源时优先用设计时的渲染器，核对实际字形，不能把非空图等同于正确图。
 
-## 执行与回读
-先读 /input/case.json、task.md、材料、原图与 workorder，逐一列出 output_contract 原字段、目标文件名和验收尺寸。每个实体、关系和数值都应有可回查的 source（文件、页段或表行列）。在 /app/work 建工作副本。编辑题先解析原 SVG 的 viewBox、组、文字、路径 ID 与样式；在原树上仅修改目标元素，保留其余 ID 和几何。输出修改前后值与理由。截图作为参考时明确哪些结构系重建。避免以新画的简图替代已给的可编辑原图。
-新建图可从本目录 figure.py 开始（Python 3.10+、matplotlib 3.6+）。最小示意 spec.json 为 {"nodes":[{"id":"sample","label":"Sample","xy":[0.3,0.5],"source":"示例段1"},{"id":"readout","label":"Readout","xy":[0.7,0.5],"source":"示例段2"}],"edges":[{"id":"measurement","from":"sample","to":"readout","type":"flow","source":"示例段2"}]}。运行 python /skills/weekly-skill/figure.py spec.json /app/work/render。xy 为相对画布位置，wh 控制宽高；边可设置 bend、uncertain。实际使用时根据材料重建 spec。原图编辑、科学结构、特殊统计编码或多面板超出该起点时，应使用 ElementTree/SVG 或编写本案绘图代码完成指定产物。显式检查运行环境字体覆盖所用语言。
-将最终 SVG、实际 PNG/PDF、源数据映射、脚本/spec 和修改记录按案例规定路径存入 /app/output。按实际尺寸打开最终栅格图，核对文字、箭头端点、重叠、边界和图例；发现问题改源文件再渲染。用 XML 解析确认文字及图元可编辑，记录实际分辨率、字体、导出参数。写 result.json 保留原 case_id 和全部 output_contract 字段，引用实际存在的文件，区分完成、缺失材料与导出失败。不要用脚本、计划或自评分替代成品。
 
-最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
-原 SVG 可按稳定 ID 局部改动：python /skills/weekly-skill/svg_edit.py original.svg edits.json revised.svg。edits 为数组，每项给 id、field、old、new；如示意 [{"id":"caption","field":"text","old":"Panel A","new":"Panel B"}]。值必须与原稿一致。完成后重新渲染 revised.svg 而非沿用旧预览，核对未修改对象及改动记录。
+## 运行入口
+普通装置有端口清单：ports.py layout.json OUT；路线图：figure.py spec.json OUT。按端口/线段逐条验证，混接、穿件、回流与悬空都要回查来源。
+脚本位于本 Skill 目录。读取 WORKFLOW.md 相应段落以获得参数、最小示例、依赖和边界。执行脚本后回读文件；示例程序仅供独立安装检查。
 
-独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
+## 在真实案例上的调用顺序
+
+先打开实际工单和 material、纸稿/数据、原图/模板，按照工单确定生成、定点修改或迁移模式。在工作目录给每个任务要求编号，逐条记「要求、预期元素或页、来源、保存路径、检查方法」。把真实输入中的科学名词、条件、单位和例外原样录入。以实际工单字段为准，下面的辅助脚本输入只是内部中间格式；不要让示例数据进入交付物。
+
+将已经核实的论断写成 claims.json 数组。source.file 相对实际输入根目录；JSON 指针如 /results/0/value，CSV record=1 表示第一条数据记录，另给 column；PDF 用实际页码 page，从 1 开始。每项给最小充分 quote。target 指向最终 SVG 的实际 id，或成品 PPTX 的 page 和可选 shape_id；可加 text 逐字检查当前可见标签。效果量需交代比较对象、单位、条件与不确定性，推断关系另行标识。先画出/编辑成品，再运行：
+
+    python /skills/weekly-skill/evidence.py /input /app/work/claims.json EDITABLE /app/work/checked-evidence.json
+
+读 review_ids 修正或明确列入 exceptions。脚本确认定位和原文，推理、图像内容、条件及关系方向要对原材料逐项复核。生成 /app/output/result.json 时，把每项实际映射写入工单要求的 content_map；将成品查看结果（含具体页/区、期望、观察结果及证据文件）填入 compliance_checks。不要只交一个侧文件路径或笼统的“通过”。先保存可独立打开的交付物与诚实部分结果，再补齐次要细节；保留全部原合同字段及类型。

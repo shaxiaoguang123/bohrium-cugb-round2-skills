@@ -2,18 +2,21 @@
 name: academic-talk-storyboard
 description: 为目标听众和时间限制制作可实际演讲的叙事、逐页提示和问答材料。
 ---
-## 缩时、换听众后的讲稿
-若工单允许替换讲者备注，运行 python /skills/weekly-skill/adapt_talk.py actual.pptx cues.json OUT。先在原页备注中提取必须保留的内容写进 cues。输入含 audience、total_seconds、qa_seconds、qa（见 rehearse.py 格式）、pages；每页以实际 title 锁定，另给 takeaway、transition 和 cues。cue 示意 {"id":"baseline","text":"解释对照条件。","source":"表2与方法段","seconds":15,"required":true,"audiences":["同行"],"priority":3,"requires":[]}。计时应来自试讲或诚实估算，包含过渡时间。核心 cue 及其前提优先保留，余量按受众匹配和优先级选取。核心内容超时会要求重写。输出 talk.pptx 原生备注、完整取舍及 timing.json；再跑 rehearse.py 做逐页预演。剩余秒数可留作停顿，记录原因。
+先确定听众、场合与答疑时间，按页编写含来源的可讲句。adapt_talk.py 做时间与前提取舍，rehearse.py 回读备注，qa_cards.py 逐题复核回答与成品页。
 
-先写听众在散场时应能回答的一个问题，标明已有知识、必须解释的术语、时长与问答安排。设计开场问题→证据缺口→方法选择→关键结果→局限和下一步，证据弱时降低结论强度。每页记录一条 takeaway、证据锚点、讲解顺序、过渡句与秒数。累计时长超过上限时把推导或次要结果移入备份页，保留核心证据。问答至少覆盖方法选择、样本/对照、替代解释和外推边界，回答附页号、来源及未知项。交付可编辑演示稿并额外输出可单独排练的讲稿与时间表，按总时长复算。
+对最终稿运行 python /skills/weekly-skill/deck_proof.py presentation.pptx /app/work/proof。局部编辑时追加 --before starting-deck.pptx --locked 1 3（仅填工单实际锁定页号）。工具在独立的 LibreOffice 配置目录真实导出 PDF，并对所有页生成 PNG、标出画布外对象、回读文字及备注。检查每张 PNG，修复遮挡或溢出并重新导出。将最终 PDF 而非旧版本复制到约定输出路径。依赖 python-pptx、Pillow、PyMuPDF 与 soffice；工具缺失时使用实际可用渲染器并记录限制。
 
-## 执行与回读
-先读 /input/case.json、task.md、material.json、artifacts/slide-workorder.json 和实际论文、starting-deck.pptx、target-template.pptx。逐条记录交付名、编辑/新建/迁移模式、总页数、锁定页、要求保留的图和模板限制。在 /app/work 复制输入。先按页记录角色、论断、最短证据及页段/图号、讲解时间与备注；数字、误差和措辞须和论文一致。
-使用本目录 slides.py（Python 3.10+、python-pptx 1.0+）检查真实母版布局与 shape ID：python /skills/weekly-skill/slides.py input.pptx > inventory.json。局部编辑用 starting deck；生成或移植从真实目标模板开始，逐页选其 layout/placeholder，清点样例页是否应保留。示意：单页稿原 text run 为 “Draft” 时，可建 {"edits":[{"page":1,"shape_id":2,"old":"Draft","new":"Results"}],"total":1} 并运行 python /skills/weekly-skill/slides.py input.pptx plan.json /app/output/presentation.pptx。若文本横跨多个 run，按 XML/段落定位逐个修改，保留样式。可用 append 数组指定 layout 序号、slots（占位符 idx 到文本）、notes、pictures（file/x/y/width，单位英寸）。原生表格/图表用 python-pptx 的 add_table/add_chart 或修改原图表数据，图片只用于真实图像；依据需求自定义代码。保留图号、出处、图注，禁止虚构实验图。记录各页实际改动和未能确认处。
-运行 soffice -env:UserInstallation=file:///tmp/weekly-slide-profile --headless --convert-to pdf --outdir /app/output /app/output/presentation.pptx，并用 pdftoppm -scale-to 1000 -png 实际导出的PDF /app/work/page。检查每一页的图文边界、字号、裁剪、字体替换和页数；有误回到源文件修复重导。重新打开 PPTX 核验文字、图表、备注、母版继承和未改页。交付原生文件、实际 PDF、按 workorder 要求的页计划/论断来源/时间/变更清单及 /app/output/result.json，保留 case_id 和原 output_contract 全字段，标明真实产物路径及部分完成原因。
 
-最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
+## 运行入口
+adapt_talk.py deck.pptx cues.json OUT → rehearse.py OUT/talk.pptx OUT/timing.json CUES → qa_cards.py /input OUT/talk.pptx cards.json QA。先有真实页级内容再压缩排练稿，问答单独预留时间。
+脚本位于本 Skill 目录。读取 WORKFLOW.md 相应段落以获得参数、最小示例、依赖和边界。执行脚本后回读文件；示例程序仅供独立安装检查。
 
-排练时用 python /skills/weekly-skill/rehearse.py /app/output/presentation.pptx timing.json /app/work/rehearsal。timing.json 示例为 {"total_seconds":120,"qa_seconds":30,"slides":[{"page":1,"seconds":90,"takeaway":"实际结论","source":"实际论文位置"}],"qa":[{"page":1,"question":"限制条件是什么？","answer":"按证据作答","source":"原文限制段"}]}。多页的非末页另写 transition。脚本从成品 PPTX 读取备注，用实际页数核对逐页计划、累计时间、问答出处，输出带起止时间的讲者稿与偏差。根据 time-audit.json 调整并复算；讲者实测语速与计划秒数分别记录。
+## 在真实案例上的调用顺序
 
-独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
+先打开实际工单和 material、纸稿/数据、原图/模板，按照工单确定生成、定点修改或迁移模式。在工作目录给每个任务要求编号，逐条记「要求、预期元素或页、来源、保存路径、检查方法」。把真实输入中的科学名词、条件、单位和例外原样录入。以实际工单字段为准，下面的辅助脚本输入只是内部中间格式；不要让示例数据进入交付物。
+
+将已经核实的论断写成 claims.json 数组。source.file 相对实际输入根目录；JSON 指针如 /results/0/value，CSV record=1 表示第一条数据记录，另给 column；PDF 用实际页码 page，从 1 开始。每项给最小充分 quote。target 指向最终 SVG 的实际 id，或成品 PPTX 的 page 和可选 shape_id；可加 text 逐字检查当前可见标签。效果量需交代比较对象、单位、条件与不确定性，推断关系另行标识。先画出/编辑成品，再运行：
+
+    python /skills/weekly-skill/evidence.py /input /app/work/claims.json EDITABLE /app/work/checked-evidence.json
+
+读 review_ids 修正或明确列入 exceptions。脚本确认定位和原文，推理、图像内容、条件及关系方向要对原材料逐项复核。生成 /app/output/result.json 时，把每项实际映射写入工单要求的 content_map；将成品查看结果（含具体页/区、期望、观察结果及证据文件）填入 compliance_checks。不要只交一个侧文件路径或笼统的“通过”。先保存可独立打开的交付物与诚实部分结果，再补齐次要细节；保留全部原合同字段及类型。

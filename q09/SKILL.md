@@ -2,16 +2,21 @@
 name: presentation-template-transfer
 description: 在指定的真实演示模板中迁移论文内容并验证母版布局、可编辑性及渲染。
 ---
-## 从源稿真实迁入目标母版
-先对两个 PPTX 运行 slides.py 盘点。python /skills/weekly-skill/transfer.py starting.pptx target-template.pptx mapping.json adapted.pptx。mapping 示例 {"total":1,"remove_examples":["Example"],"pages":[{"source_page":1,"layout":1,"map":[{"shape":2,"slot":0},{"shape":3,"slot":1}],"omit":{}}]}。样例页要删除时提供目标模板全部样例页的准确标题；否则保留。源页每个 shape 必须有去向，故意省略需按 ID 给理由。文字按段落层级继承目标槽位，表格保留合并格，具备独立内嵌工作簿的图表保留原生 chart XML（轴刻度、误差线、系列与图例）及整份工作簿，并重绑目标包关系，图像等比适配，讲者备注迁移。图表额外格式、富文本上下标、分组、OLE 和复杂源稿须专项核对；尤其检查数据标签、对数轴及跨页编号。用实际 PDF 核对审计中每个槽位，补回原材料有依据的语义格式。
+先列 starting-deck 和 target-template 的真实布局/形状，使用 transfer.py 在目标 layout 中重建原生对象和关系，再用 template_audit.py 比对源模板继承。
 
-分别读取源稿与目标模板，记录尺寸比例、字体主题、布局名、占位符 idx、页脚和品牌锁定区。建立源页角色到目标 layout 的映射，封面/章节/比较/结论分别选择。用目标模板作母体，把文本、图表数据、图片与讲者备注写入目标占位符；主题色与字体尽量继承。宽高比变化时等比缩放图片，重排原生图表，避免全页拉伸或截图贴页。复制表格/图表时验证数据仍可编辑，引用的 media、chart、notes、layout 关系有效。对每页列模板偏差、原因和受影响 shape，逐张核验页脚、标题对齐、裁切与字体替换。
+对最终稿运行 python /skills/weekly-skill/deck_proof.py presentation.pptx /app/work/proof。局部编辑时追加 --before starting-deck.pptx --locked 1 3（仅填工单实际锁定页号）。工具在独立的 LibreOffice 配置目录真实导出 PDF，并对所有页生成 PNG、标出画布外对象、回读文字及备注。检查每张 PNG，修复遮挡或溢出并重新导出。将最终 PDF 而非旧版本复制到约定输出路径。依赖 python-pptx、Pillow、PyMuPDF 与 soffice；工具缺失时使用实际可用渲染器并记录限制。
 
-## 执行与回读
-先读 /input/case.json、task.md、material.json、artifacts/slide-workorder.json 和实际论文、starting-deck.pptx、target-template.pptx。逐条记录交付名、编辑/新建/迁移模式、总页数、锁定页、要求保留的图和模板限制。在 /app/work 复制输入。先按页记录角色、论断、最短证据及页段/图号、讲解时间与备注；数字、误差和措辞须和论文一致。
-使用本目录 slides.py（Python 3.10+、python-pptx 1.0+）检查真实母版布局与 shape ID：python /skills/weekly-skill/slides.py input.pptx > inventory.json。局部编辑用 starting deck；生成或移植从真实目标模板开始，逐页选其 layout/placeholder，清点样例页是否应保留。示意：单页稿原 text run 为 “Draft” 时，可建 {"edits":[{"page":1,"shape_id":2,"old":"Draft","new":"Results"}],"total":1} 并运行 python /skills/weekly-skill/slides.py input.pptx plan.json /app/output/presentation.pptx。若文本横跨多个 run，按 XML/段落定位逐个修改，保留样式。可用 append 数组指定 layout 序号、slots（占位符 idx 到文本）、notes、pictures（file/x/y/width，单位英寸）。原生表格/图表用 python-pptx 的 add_table/add_chart 或修改原图表数据，图片只用于真实图像；依据需求自定义代码。保留图号、出处、图注，禁止虚构实验图。记录各页实际改动和未能确认处。
-运行 soffice -env:UserInstallation=file:///tmp/weekly-slide-profile --headless --convert-to pdf --outdir /app/output /app/output/presentation.pptx，并用 pdftoppm -scale-to 1000 -png 实际导出的PDF /app/work/page。检查每一页的图文边界、字号、裁剪、字体替换和页数；有误回到源文件修复重导。重新打开 PPTX 核验文字、图表、备注、母版继承和未改页。交付原生文件、实际 PDF、按 workorder 要求的页计划/论断来源/时间/变更清单及 /app/output/result.json，保留 case_id 和原 output_contract 全字段，标明真实产物路径及部分完成原因。
 
-最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
+## 运行入口
+先用 slides.py 盘点两个演示稿 → transfer.py source.pptx template.pptx map.json final.pptx → template_audit.py template.pptx final.pptx layouts.json lineage.json。保留图表原生工作簿、轴标、误差与源稿备注。
+脚本位于本 Skill 目录。读取 WORKFLOW.md 相应段落以获得参数、最小示例、依赖和边界。执行脚本后回读文件；示例程序仅供独立安装检查。
 
-独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
+## 在真实案例上的调用顺序
+
+先打开实际工单和 material、纸稿/数据、原图/模板，按照工单确定生成、定点修改或迁移模式。在工作目录给每个任务要求编号，逐条记「要求、预期元素或页、来源、保存路径、检查方法」。把真实输入中的科学名词、条件、单位和例外原样录入。以实际工单字段为准，下面的辅助脚本输入只是内部中间格式；不要让示例数据进入交付物。
+
+将已经核实的论断写成 claims.json 数组。source.file 相对实际输入根目录；JSON 指针如 /results/0/value，CSV record=1 表示第一条数据记录，另给 column；PDF 用实际页码 page，从 1 开始。每项给最小充分 quote。target 指向最终 SVG 的实际 id，或成品 PPTX 的 page 和可选 shape_id；可加 text 逐字检查当前可见标签。效果量需交代比较对象、单位、条件与不确定性，推断关系另行标识。先画出/编辑成品，再运行：
+
+    python /skills/weekly-skill/evidence.py /input /app/work/claims.json EDITABLE /app/work/checked-evidence.json
+
+读 review_ids 修正或明确列入 exceptions。脚本确认定位和原文，推理、图像内容、条件及关系方向要对原材料逐项复核。生成 /app/output/result.json 时，把每项实际映射写入工单要求的 content_map；将成品查看结果（含具体页/区、期望、观察结果及证据文件）填入 compliance_checks。不要只交一个侧文件路径或笼统的“通过”。先保存可独立打开的交付物与诚实部分结果，再补齐次要细节；保留全部原合同字段及类型。

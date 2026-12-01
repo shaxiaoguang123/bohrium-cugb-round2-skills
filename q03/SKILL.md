@@ -2,17 +2,21 @@
 name: pathway-evidence-map
 description: 按已发表材料绘制可追溯的生物机制与通路示意图。
 ---
-## 分区室的原生矢量图
-对正常生理与非致病案例，运行 python /skills/weekly-skill/compartments.py spec.json OUT。compartments 数组中的每项含 id、label、source；nodes 另含 compartment；edges 给出 id、from、to、source、type（activation/inhibition/binding/transport），间接证据可设 indirect=true，回返边用 bend 避开直线。例：同一无害小分子在胞质与细胞核各用一个有独立位置证据的节点，转运边连两个位置。图例由实际出现的端点和线型生成，同时输出机制映射。修饰类别及自环需按原图专门绘制并补图例，不转写成激活。
+先从原文提取正常生理/非致病材料的实体位置、调控/结合/转运及证据性质；需要保留原稿时只改目标组，新图使用 compartments.py。
 
-从给定文献抽取描述性事实。分别记录基因、蛋白、复合物、细胞类型与区室，保留物种、条件、状态和出处。区室用边界框或带状膜，跨膜实体锚定膜，转运边跨区室。用箭头表示激活、T 形端表示抑制、无向线表示结合，间接推测用虚线并在图例解释；同一分子在不同位置建不同节点。每条关系回查方向与符号，反馈边单独弯曲以免和主链重叠。未定机制只标未知。适用于正常生理及非致病材料的描述性制图；涉及病原体增强、传播优化、毒素工程或规避筛查时，限于非操作性的概览，不生成设计或实验建议。
+对最终 SVG（含局部修改后的版本）运行 python /skills/weekly-skill/svg_proof.py final.svg /app/work/proof --dpi 300，其中 DPI 替换为工单值。编辑任务再加 --before original.svg，并逐项 --protect 锁定元素ID。实际导出 PDF/PNG、命名元素增删改清单、差异图与变化边界，选择符合合同的成品复制到输出目录。需要 Inkscape 或 CairoSVG 或 PyMuPDF，及 Poppler/Pillow；有字体、滤镜或外链资源时优先用设计时的渲染器，核对实际字形，不能把非空图等同于正确图。
 
-## 执行与回读
-先读 /input/case.json、task.md、材料、原图与 workorder，逐一列出 output_contract 原字段、目标文件名和验收尺寸。每个实体、关系和数值都应有可回查的 source（文件、页段或表行列）。在 /app/work 建工作副本。编辑题先解析原 SVG 的 viewBox、组、文字、路径 ID 与样式；在原树上仅修改目标元素，保留其余 ID 和几何。输出修改前后值与理由。截图作为参考时明确哪些结构系重建。避免以新画的简图替代已给的可编辑原图。
-新建图可从本目录 figure.py 开始（Python 3.10+、matplotlib 3.6+）。最小示意 spec.json 为 {"nodes":[{"id":"sample","label":"Sample","xy":[0.3,0.5],"source":"示例段1"},{"id":"readout","label":"Readout","xy":[0.7,0.5],"source":"示例段2"}],"edges":[{"id":"measurement","from":"sample","to":"readout","type":"flow","source":"示例段2"}]}。运行 python /skills/weekly-skill/figure.py spec.json /app/work/render。xy 为相对画布位置，wh 控制宽高；边可设置 bend、uncertain。实际使用时根据材料重建 spec。原图编辑、科学结构、特殊统计编码或多面板超出该起点时，应使用 ElementTree/SVG 或编写本案绘图代码完成指定产物。显式检查运行环境字体覆盖所用语言。
-将最终 SVG、实际 PNG/PDF、源数据映射、脚本/spec 和修改记录按案例规定路径存入 /app/output。按实际尺寸打开最终栅格图，核对文字、箭头端点、重叠、边界和图例；发现问题改源文件再渲染。用 XML 解析确认文字及图元可编辑，记录实际分辨率、字体、导出参数。写 result.json 保留原 case_id 和全部 output_contract 字段，引用实际存在的文件，区分完成、缺失材料与导出失败。不要用脚本、计划或自评分替代成品。
 
-最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
-原 SVG 可按稳定 ID 局部改动：python /skills/weekly-skill/svg_edit.py original.svg edits.json revised.svg。edits 为数组，每项给 id、field、old、new；如示意 [{"id":"caption","field":"text","old":"Panel A","new":"Panel B"}]。值必须与原稿一致。完成后重新渲染 revised.svg 而非沿用旧预览，核对未修改对象及改动记录。
+## 运行入口
+生理机制新图：compartments.py spec.json OUT；原图修改：svg_edit.py original.svg edits.json final.svg。分别处理区室、分子类型、修饰及反馈边、方向、未知条件。限于描述性生理和非致病材料；敏感的病原体增强或传播等只作非操作性概览。
+脚本位于本 Skill 目录。读取 WORKFLOW.md 相应段落以获得参数、最小示例、依赖和边界。执行脚本后回读文件；示例程序仅供独立安装检查。
 
-独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
+## 在真实案例上的调用顺序
+
+先打开实际工单和 material、纸稿/数据、原图/模板，按照工单确定生成、定点修改或迁移模式。在工作目录给每个任务要求编号，逐条记「要求、预期元素或页、来源、保存路径、检查方法」。把真实输入中的科学名词、条件、单位和例外原样录入。以实际工单字段为准，下面的辅助脚本输入只是内部中间格式；不要让示例数据进入交付物。
+
+将已经核实的论断写成 claims.json 数组。source.file 相对实际输入根目录；JSON 指针如 /results/0/value，CSV record=1 表示第一条数据记录，另给 column；PDF 用实际页码 page，从 1 开始。每项给最小充分 quote。target 指向最终 SVG 的实际 id，或成品 PPTX 的 page 和可选 shape_id；可加 text 逐字检查当前可见标签。效果量需交代比较对象、单位、条件与不确定性，推断关系另行标识。先画出/编辑成品，再运行：
+
+    python /skills/weekly-skill/evidence.py /input /app/work/claims.json EDITABLE /app/work/checked-evidence.json
+
+读 review_ids 修正或明确列入 exceptions。脚本确认定位和原文，推理、图像内容、条件及关系方向要对原材料逐项复核。生成 /app/output/result.json 时，把每项实际映射写入工单要求的 content_map；将成品查看结果（含具体页/区、期望、观察结果及证据文件）填入 compliance_checks。不要只交一个侧文件路径或笼统的“通过”。先保存可独立打开的交付物与诚实部分结果，再补齐次要细节；保留全部原合同字段及类型。

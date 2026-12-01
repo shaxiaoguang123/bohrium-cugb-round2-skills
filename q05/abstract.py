@@ -27,6 +27,30 @@ for col,key in enumerate(("question","method","result","conclusion")):
             y=.63-i*.15
             ax.text(.05,y,step["label"],va="center",bbox=dict(boxstyle="round,pad=.3",facecolor="#e6f2ed",edgecolor="none"),transform=ax.transAxes,fontsize=9)
             if i:ax.add_patch(FancyArrowPatch((.02,y+.12),(.02,y+.02),transform=ax.transAxes,arrowstyle="->",mutation_scale=9))
+    if row.get("source_panel"):
+        import hashlib
+        from PIL import Image
+        from io import BytesIO
+        panel=row["source_panel"]
+        if row.get("series") or row.get("steps"):raise ValueError("choose one visual encoding per panel")
+        raw=cfg.parent/panel["file"]
+        if raw.suffix.lower()==".pdf":
+            import fitz
+            with fitz.open(raw) as doc:
+                number=panel["page"]
+                if not 1<=number<=len(doc):raise ValueError("invalid PDF page")
+                page=doc[number-1];rect=fitz.Rect(panel["crop"])
+                if page.rotation or rect.is_empty or not page.rect.contains(rect):raise ValueError("inspect crop in unrotated PDF coordinates")
+                pic=Image.open(BytesIO(page.get_pixmap(clip=rect,dpi=220,alpha=False).tobytes("png"))).convert("RGB")
+        else:
+            with Image.open(raw) as original:
+                rect=panel.get("crop",[0,0,*original.size]);x,y,r,b=rect
+                if not (0<=x<r<=original.width and 0<=y<b<=original.height):raise ValueError("invalid source image crop")
+                pic=original.crop(rect).convert("RGB")
+        visual=ax.inset_axes([.01,.04,.98,.56])
+        artist=visual.imshow(pic);artist.set_gid(key+"-source-panel");visual.axis("off")
+        mapping[key]["source_panel_sha256"]=hashlib.sha256(raw.read_bytes()).hexdigest()
+        mapping[key]["crop_pixels"]=list(pic.size)
     if key=="result" and row.get("series"):
         c=row["series"]
         with (cfg.parent/c["csv"]).open(encoding="utf-8-sig",newline="") as f:obs=list(csv.DictReader(f))

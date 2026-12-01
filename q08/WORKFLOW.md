@@ -1,0 +1,17 @@
+## 缩时、换听众后的讲稿
+若工单允许替换讲者备注，运行 python /skills/weekly-skill/adapt_talk.py actual.pptx cues.json OUT。先在原页备注中提取必须保留的内容写进 cues。输入含 audience、total_seconds、qa_seconds、qa（见 rehearse.py 格式）、pages；每页以实际 title 锁定，另给 takeaway、transition 和 cues。cue 示意 {"id":"baseline","text":"解释对照条件。","source":"表2与方法段","seconds":15,"required":true,"audiences":["同行"],"priority":3,"requires":[]}。计时应来自试讲或诚实估算，包含过渡时间。核心 cue 及其前提优先保留，余量按受众匹配和优先级选取。核心内容超时会要求重写。输出 talk.pptx 原生备注、完整取舍及 timing.json；再跑 rehearse.py 做逐页预演。剩余秒数可留作停顿，记录原因。
+
+先写听众在散场时应能回答的一个问题，标明已有知识、必须解释的术语、时长与问答安排。设计开场问题→证据缺口→方法选择→关键结果→局限和下一步，证据弱时降低结论强度。每页记录一条 takeaway、证据锚点、讲解顺序、过渡句与秒数。累计时长超过上限时把推导或次要结果移入备份页，保留核心证据。问答至少覆盖方法选择、样本/对照、替代解释和外推边界，回答附页号、来源及未知项。交付可编辑演示稿并额外输出可单独排练的讲稿与时间表，按总时长复算。
+
+## 执行与回读
+先读 /input/case.json、task.md、material.json、artifacts/slide-workorder.json 和实际论文、starting-deck.pptx、target-template.pptx。逐条记录交付名、编辑/新建/迁移模式、总页数、锁定页、要求保留的图和模板限制。在 /app/work 复制输入。先按页记录角色、论断、最短证据及页段/图号、讲解时间与备注；数字、误差和措辞须和论文一致。
+使用本目录 slides.py（Python 3.10+、python-pptx 1.0+）检查真实母版布局与 shape ID：python /skills/weekly-skill/slides.py input.pptx > inventory.json。局部编辑用 starting deck；生成或移植从真实目标模板开始，逐页选其 layout/placeholder，清点样例页是否应保留。示意：单页稿原 text run 为 “Draft” 时，可建 {"edits":[{"page":1,"shape_id":2,"old":"Draft","new":"Results"}],"total":1} 并运行 python /skills/weekly-skill/slides.py input.pptx plan.json /app/output/presentation.pptx。若文本横跨多个 run，按 XML/段落定位逐个修改，保留样式。可用 append 数组指定 layout 序号、slots（占位符 idx 到文本）、notes、pictures（file/x/y/width，单位英寸）。原生表格/图表用 python-pptx 的 add_table/add_chart 或修改原图表数据，图片只用于真实图像；依据需求自定义代码。保留图号、出处、图注，禁止虚构实验图。记录各页实际改动和未能确认处。
+运行 soffice -env:UserInstallation=file:///tmp/weekly-slide-profile --headless --convert-to pdf --outdir /app/output /app/output/presentation.pptx，并用 pdftoppm -scale-to 1000 -png 实际导出的PDF /app/work/page。检查每一页的图文边界、字号、裁剪、字体替换和页数；有误回到源文件修复重导。重新打开 PPTX 核验文字、图表、备注、母版继承和未改页。交付原生文件、实际 PDF、按 workorder 要求的页计划/论断来源/时间/变更清单及 /app/output/result.json，保留 case_id 和原 output_contract 全字段，标明真实产物路径及部分完成原因。
+
+最后以实际工作单列出的文件名运行 python /skills/weekly-skill/verify.py /input/case.json /app/output 可编辑文件 导出文件。对于列表形式 output_contract，逐一填写每个根字段，例如 editable_source、export_artifact、content_map、compliance_checks、exceptions。content_map 逐元素/逐页指明 source locator、真实值及变换；compliance_checks 记录实际检查对象、判定与观察，exceptions 指明不可核验项及影响。验证器只检查字段和容器，另须打开预览核对内容与输出约定。
+
+排练时用 python /skills/weekly-skill/rehearse.py /app/output/presentation.pptx timing.json /app/work/rehearsal。timing.json 示例为 {"total_seconds":120,"qa_seconds":30,"slides":[{"page":1,"seconds":90,"takeaway":"实际结论","source":"实际论文位置"}],"qa":[{"page":1,"question":"限制条件是什么？","answer":"按证据作答","source":"原文限制段"}]}。多页的非末页另写 transition。脚本从成品 PPTX 读取备注，用实际页数核对逐页计划、累计时间、问答出处，输出带起止时间的讲者稿与偏差。根据 time-audit.json 调整并复算；讲者实测语速与计划秒数分别记录。
+
+独立复核：运行 python /skills/weekly-skill/example.py。它在临时目录实际构造合成输入、执行上述专项工具、检查正确产物和错误输入；不会使用正式案例或改动输入文档。
+
+答辩材料须能从问题跳回成品页和原材料。python /skills/weekly-skill/qa_cards.py /input talk.pptx cards.json /app/work/cards。每张卡含 id、topic、question、answer、limit（具体适用条件或尚未证明处）、page、page_text（最终页可见短语）、source（见 evidence.py）。用“为什么采用此方法”“对照是否可比”“能否外推”等真实听众问题代替重复摘要。先用结构化证据抽查，再逐句确认回答的主语、对照和结论强度；无可信来源的数字不得进入问答或讲者备注。
