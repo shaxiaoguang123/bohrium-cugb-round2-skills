@@ -30,3 +30,8 @@
 {"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
 ```
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+
+### 迁移可编辑方法路线图和示意图
+对由多个原生形状、文本框、连接器、内嵌图片或子组组成的科研组图，将最外组的 shape ID 映射到一个目标 slot。transfer.py 将整个组按可用宽高等比居中，保留其内部坐标、层叠顺序、箭头、标签和图片裁剪，给所有内部对象分配目标页唯一 ID，并将组内连接器端点重绑。mapping.json 可按 source_to_target_ids 追查每个对象。先检查源图的全组边界；外部对象上的箭头、链接、内嵌图表或 SmartArt 跨部件关系要拆开明确映射。渲染后按原图逐端核对箭头方向、图例及标签，必要时增大目标槽或换真实布局。源图内部显式样式保留；依赖主题的颜色随目标模板解析，语义色需回读检查。
+
+实现依据：Microsoft Open XML SDK [TransformGroup](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.transformgroup?view=openxml-3.0.1)。

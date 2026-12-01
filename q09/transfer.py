@@ -44,6 +44,39 @@ def copy_scientific_text(source,target):
                     copy_link(lk,source.part,newprop,target.part)
                 if lk.tag==qn("a:hlinkMouseOver"):raise ValueError("hover link requires explicit mapping")
 
+def fit_group(shape, slide, bounds):
+    """Keep group-local coordinates, child editing and connector anchors together."""
+    if shape.rotation or min(shape.width,shape.height)<=0:
+        raise ValueError("rotate or repair the outer group before mapping")
+    el=deepcopy(shape._element)
+    if el.xpath(".//p:graphicFrame | .//p:oleObj | .//p:contentPart | .//p:ph"):
+        raise ValueError("group contains a graphic frame, placeholder or external content; map those parts explicitly")
+    ids=[int(n.get("id")) for n in slide.shapes._spTree.xpath(".//p:cNvPr")]
+    next_id=max(ids,default=0)+1
+    id_map={}
+    for n in el.xpath(".//p:cNvPr"):
+        old_id=n.get("id")
+        if old_id in id_map:raise ValueError("duplicate shape ID in source group")
+        id_map[old_id]=str(next_id);n.set("id",str(next_id));next_id+=1
+    for n in el.xpath(".//a:stCxn | .//a:endCxn"):
+        if n.get("id") not in id_map:raise ValueError("connector crosses group boundary; explicitly map linked objects")
+        n.set("id",id_map[n.get("id")])
+    for n in el.iter():
+        for attribute,rid in list(n.attrib.items()):
+            if not attribute.startswith("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"):continue
+            if n.tag!=qn("a:blip") or attribute!=qn("r:embed"):raise ValueError("unsupported relationship inside group; map explicitly")
+            rel=shape.part.rels[rid]
+            if rel.is_external or rel.reltype!=RT.IMAGE:raise ValueError("group image is externally linked")
+            _,new_id=slide.part.get_or_add_image_part(io.BytesIO(rel.target_part.blob))
+            n.set(attribute,new_id)
+    # Keep child offset/extent, nested transforms, rotation and z-order verbatim.
+    x,y,w,h=bounds;scale=min(w/shape.width,h/shape.height)
+    pw,ph=round(shape.width*scale),round(shape.height*scale)
+    xf=el.grpSpPr.xfrm
+    xf.off.x=x+(w-pw)//2;xf.off.y=y+(h-ph)//2;xf.ext.cx=pw;xf.ext.cy=ph
+    slide.shapes._spTree.insert_element_before(el,"p:extLst")
+    return id_map
+
 src,template,plan,out=map(Path,sys.argv[1:])
 if out.resolve() in {src.resolve(),template.resolve()}:raise ValueError("keep both inputs")
 old,new=Presentation(src),Presentation(template)
@@ -68,7 +101,13 @@ for row in s["pages"]:
     for m in row["map"]:
         sh=shapes[m["shape"]];ph=dest.placeholders[m["slot"]]
         l,t,w,h=ph.left,ph.top,ph.width,ph.height
-        if sh.has_table:
+        if sh.shape_type==MSO_SHAPE_TYPE.GROUP:
+            # A top-level click is copied by the common link handler after placement.
+            if sh._element.xpath("./p:nvGrpSpPr/p:cNvPr/a:hlinkClick"):
+                raise ValueError("group click action needs separate mapping")
+            child_ids=fit_group(sh,dest,(l,t,w,h))
+            kind="editable group"
+        elif sh.has_table:
             tab=sh.table;nr,nc=len(tab.rows),len(tab.columns)
             target=dest.shapes.add_table(nr,nc,l,t,w,h).table
             for j,col in enumerate(tab.columns):target.columns[j].width=round(w*col.width/sum(c.width for c in tab.columns))
@@ -113,6 +152,7 @@ for row in s["pages"]:
             copy_link(old_click[0],origin.part,target_parent,dest.part)
         if kind!="theme text":ph._element.getparent().remove(ph._element)
         audit.append(dict(source_page=num,target_page=len(new.slides),shape=sh.shape_id,slot=m["slot"],layout=dest.slide_layout.name,kind=kind))
+        if kind=="editable group":audit[-1]["source_to_target_ids"]=child_ids
     if origin.has_notes_slide:dest.notes_slide.notes_text_frame.text=origin.notes_slide.notes_text_frame.text
     if omitted:audit.append(dict(source_page=num,omitted=omitted))
 if len(new.slides)!=s["total"]:raise ValueError("target count differs from workorder")

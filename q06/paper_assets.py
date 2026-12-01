@@ -3,14 +3,56 @@ import json,sys,hashlib,math
 from evidence import matches
 from pathlib import Path
 import fitz
+from bisect import bisect_right
 
 def norm(text):return " ".join(text.split()).casefold()
+def extract_table(page,grid):
+    # Word geometry comes from PyMuPDF in unrotated page coordinates, including on rotated PDFs.
+    xs,ys=grid["columns"],grid["rows"]
+    for edges in (xs,ys):
+        if len(edges)<3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in edges) or any(a>=b for a,b in zip(edges,edges[1:])):
+            raise ValueError("provide increasing finite table edges, including header and at least one data row")
+    whole=fitz.Rect(xs[0],ys[0],xs[-1],ys[-1])
+    if not (page.rect*page.derotation_matrix).contains(whole):raise ValueError("table outside original page")
+    blanks={tuple(pair) for pair in grid.get("blank_cells",[])}
+    cells=[[[] for _ in xs[1:]] for _ in ys[1:]]
+    for word in page.get_text("words"):
+        box=fitz.Rect(word[:4]);overlap=box & whole
+        if overlap.is_empty or overlap.width<.5 or overlap.height<.5:continue
+        j=bisect_right(xs,(box.x0+box.x1)/2)-1;i=bisect_right(ys,(box.y0+box.y1)/2)-1
+        if not (0<=i<len(ys)-1 and 0<=j<len(xs)-1):raise ValueError("table boundary clips a word")
+        if (box.x0<xs[j]-.5 or box.x1>xs[j+1]+.5 or box.y0<ys[i]-.5 or box.y1>ys[i+1]+.5):
+            raise ValueError("table boundary splits a source word; inspect grid or merged header")
+        cells[i][j].append(word)
+    result=[];anchors=[];observed_blanks=set()
+    for i,row in enumerate(cells):
+        result.append([])
+        for j,words in enumerate(row):
+            # PDF content streams can paint the unit before the number on the same line.
+            lines=[]
+            for word in sorted(words,key=lambda w:((w[1]+w[3])/2,w[0])):
+                y=(word[1]+word[3])/2
+                if lines:
+                    row_y,row_height,line=lines[-1]
+                    if abs(y-row_y)<=.45*min(row_height,word[3]-word[1]):
+                        line.append(word)
+                        continue
+                lines.append((y,word[3]-word[1],[word]))
+            value=" ".join(w[4] for _,_,line in lines for w in sorted(line,key=lambda w:w[0]))
+            if not value:observed_blanks.add((i,j))
+            result[-1].append(value)
+            anchors.append(dict(row=i,column=j,text=value,box=[xs[j],ys[i],xs[j+1],ys[i+1]]))
+    if observed_blanks!=blanks:raise ValueError("unexpected blank cells; inspect the source and declare only verified blanks")
+    if not any(v.strip() for row in result[1:] for v in row):raise ValueError("no source data in selected rows")
+    return result,anchors
+
 paper,plan,out=map(Path,sys.argv[1:]);out.mkdir(parents=True,exist_ok=True)
 spec=json.loads(plan.read_text());assets=[];pages=[];doc=fitz.open(paper)
 retained=spec["total"]-len(spec["slides"])
 if retained<0:raise ValueError("planned slides exceed requested total")
 for i,item in enumerate(spec["slides"],retained+1):
     slide={"layout":item["layout"],"slots":item["slots"],"notes":item["notes"],"pictures":[]}
+    if item.get("title_from_claim"):slide["assertion"]=item["claim"]
     evidence=[]
     for j,ref in enumerate(item["evidence"],1):
         number=ref["page"]
@@ -47,6 +89,12 @@ for i,item in enumerate(spec["slides"],retained+1):
             slot=ref["place"];slide["pictures"].append(dict(slot,file=image,evidence_id=f"p{i}-ref{j}"))
             if "caption" in ref:slide["pictures"][-1]["caption"]=ref["caption"]
             record.update(asset=image,evidence_id=f"p{i}-ref{j}",asset_sha256=hashlib.sha256((out/image).read_bytes()).hexdigest())
+        if "table_grid" in ref:
+            if "crop" in ref:raise ValueError("use separate evidence items for a picture and native table")
+            grid=ref["table_grid"];matrix,anchors=extract_table(page,grid);eid=f"p{i}-ref{j}"
+            widths=[b-a for a,b in zip(grid["columns"],grid["columns"][1:])]
+            slide.setdefault("tables",[]).append(dict(slot=grid["slot"],rows=matrix,column_widths=widths,evidence_id=eid))
+            record.update(evidence_id=eid,table_cells=anchors,table_coordinates="unrotated PDF points")
         evidence.append(record)
     if not evidence:raise ValueError(f"slide {i} missing paper evidence")
     pages.append(slide);assets.append(dict(slide=i,role=item["role"],claim=item["claim"],evidence=evidence))

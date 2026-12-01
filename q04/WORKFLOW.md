@@ -33,3 +33,12 @@
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
 
 含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。
+
+### 在原图中增补实物部件
+原 SVG 已有器件 symbol 和流向 marker 时，优先复用它们。python /skills/weekly-skill/extend_source.py starting.svg additions.json final.svg。layer 指向原图的实物组（不要把图例/局部放大当成实物）；counts 以符号 ID 为键，值为 {"before":1,"after":2}。add 每项给 id、symbol、原始设备位号 tag、source、box=[x,y,w,h]、tag_at=[x,y]；均使用所选组的本地坐标。links 可为新增或原有实例增补有依据的连接，记录 from、to、points、原图 marker 名、stroke 或已有 class、source。脚本只接收源图已有的符号，保存实际可编辑的 use/文字/线及 BOM 映射。放置位置和端口走线由实际工单/原图决定。把 final.bom.json 的每条实例及连接映射纳入结果，并在真实导出中查看 SVG 符号、流向和位号。图内无 symbol 时沿用 ports.py 或直接改原图；不要为了复用符号改写整张底图。
+
+设计参考：ISA5.1 委员会关于器件标识及符号体系的目标；W3C SVG 2 的 defs、symbol 与 use 机制。这里复用案例自己的符号，不宣称为特定 ISA 图纸标准认证。
+https://www.isa.org/standards-and-publications/isa-standards/isa-standards-committees/isa5-1
+https://www.w3.org/TR/SVG2/struct.html#UseElement
+
+连线的 points 以目标设备层坐标为准；起终点须分别落在 from/to 实例的图符视口边界，支持逐层 SVG transform、旋转和缩放。若图符留白使实际端口位于内部、组装件含多个符号、或坐标以百分比/CSS 给出，应从原稿确认端口，分别提供 from_port 或 to_port，例如 {"at":[80,44],"source":"原图接口 P1 测量坐标，设备层"}。脚本校验实际首末折点与声明一致，不把装饰文字或任意元素当设备。位置校正仅影响图纸表达，不改变原理连接依据。

@@ -13,19 +13,42 @@ if page_mm and (len(page_mm)!=2 or min(page_mm)<=0):raise ValueError("size_mm mu
 size=[v/25.4 for v in page_mm] if page_mm else s.get("size",[11,5.5])
 fig=plt.figure(figsize=size,layout="constrained")
 text_panels=[]
-grid=fig.add_gridspec(2,3,width_ratios=[1,1,1.45],height_ratios=[3,1])
-fig.suptitle(s["title"],fontsize=16,weight="bold")
+layout=s.get("layout","columns")
+body_pt=s.get("body_pt",10);heading_pt=11;title_pt=16;scale_pt=8
+limits=s.get("thumbnail_px")
+if limits is not None and (not isinstance(limits,list) or len(limits)!=2 or any(type(v)!=int or v<=0 for v in limits)):
+    raise ValueError("thumbnail_px must be a pair of positive pixel counts")
+if layout=="result-focus" and limits:
+    # Design the master for the actual fitted display size, preserving its physical aspect.
+    displayed_ppi=min(limits[0]/size[0],limits[1]/size[1],s.get("dpi",240))
+    body_min=s.get("thumbnail_body_px",10);scale_min=s.get("thumbnail_scale_px",9)
+    if min(body_min,scale_min)<=0 or not all(map(math.isfinite,(body_min,scale_min))):raise ValueError("thumbnail font targets must be positive and finite")
+    body_pt=max(body_pt,72*body_min/displayed_ppi)
+    heading_pt=max(heading_pt,body_pt*.96);title_pt=max(title_pt,body_pt*1.30)
+    scale_pt=max(scale_pt,72*scale_min/displayed_ppi)
+if layout=="result-focus":
+    fig.get_layout_engine().set(w_pad=.09,h_pad=.10)
+    grid=fig.add_gridspec(3,2,width_ratios=[1,1.7],height_ratios=[1,1,.58])
+    panels=[grid[0,0],grid[1,0],grid[:2,1],grid[2,:]]
+elif layout=="columns":
+    grid=fig.add_gridspec(2,3,width_ratios=[1,1,1.45],height_ratios=[3,1])
+    panels=[grid[0,0],grid[0,1],grid[0,2],grid[1,:]]
+else:raise ValueError("choose columns or result-focus layout")
+fig.suptitle(s["title"],fontsize=title_pt,weight="bold")
 mapping={}
 for col,key in enumerate(("question","method","result","conclusion")):
     row=s[key]
     if not row["source"] or not row["text"].strip():raise ValueError("missing evidence for "+key)
-    ax=fig.add_subplot(grid[0,col] if col<3 else grid[1,:]);ax.set_axis_off()
-    ax.set_title(row.get("heading",key.title()),loc="left",color="#24616c",fontsize=11)
+    ax=fig.add_subplot(panels[col]);ax.set_axis_off()
+    ax.set_title(row.get("heading",key.title()),loc="left",color="#24616c",fontsize=heading_pt)
     width=24 if col<2 else 38 if col==2 else 95
-    body=ax.text(0,.97,row["text"],va="top",transform=ax.transAxes,fontsize=s.get("body_pt",10))
+    visible=row.get("short_text",row["text"]) if layout=="result-focus" else row["text"]
+    if "{contrast}" in visible and not (key=="result" and row.get("series",{}).get("contrast")):raise ValueError("unbound contrast placeholder")
+    if not visible.strip():raise ValueError("empty focal-panel copy")
+    body=ax.text(0,.97,visible,va="top",transform=ax.transAxes,fontsize=body_pt)
     body.set_gid(key+"-claim")
-    text_panels.append((key,ax,body,row["text"],.69 if row.get("steps") else .63 if row.get("source_panel") or row.get("series") else .02))
-    mapping[key]=dict(row)
+    text_panels.append((key,ax,body,visible,.69 if row.get("steps") else .32 if layout=="result-focus" and row.get("source_panel") else .63 if row.get("source_panel") or row.get("series") else .02))
+    mapping[key]=dict(row,displayed_text=visible)
     if key=="method" and row.get("steps"):
         steps=row["steps"]
         if len(steps)>4:raise ValueError("select up to four supported method steps")
@@ -57,9 +80,40 @@ for col,key in enumerate(("question","method","result","conclusion")):
                 if not (0<=x<r<=original.width and 0<=y<b<=original.height):raise ValueError("invalid source image crop")
                 pic=original.crop(rect).convert("RGB")
         visual=ax.inset_axes([.01,.04,.98,.56])
+        if layout=="result-focus":
+            from matplotlib.transforms import Bbox
+            def near_claim(child,renderer,parent=ax,claim=body):
+                box=parent.get_window_extent(renderer)
+                top=min(box.y1,claim.get_window_extent(renderer).y0-renderer.points_to_pixels(4))
+                # Leave a nonzero box on overlong drafts so the normal overflow report can name the panel.
+                return Bbox.from_extents(box.x0,box.y0,box.x1,max(box.y0+1,top)).transformed(fig.transFigure.inverted())
+            visual.set_axes_locator(near_claim);visual.set_anchor("N")
         artist=visual.imshow(pic);artist.set_gid(key+"-source-panel");visual.axis("off")
         mapping[key]["source_panel_sha256"]=hashlib.sha256(raw.read_bytes()).hexdigest()
         mapping[key]["crop_pixels"]=list(pic.size)
+        if "scale_bar" in panel:
+            if raw.suffix.lower()==".pdf":raise ValueError("PDF crop needs its original scale annotation or a verified native-raster calibration")
+            scale=panel["scale_bar"];cal=scale["calibration"]
+            measured=float(cal["length"]);native_pixels=float(cal["pixel_distance"]);length=float(scale["length"])
+            if (not all(math.isfinite(v) and v>0 for v in (measured,native_pixels,length))
+                    or not str(cal["unit"]).strip() or not str(cal["source"]).strip()):
+                raise ValueError("require positive native horizontal calibration and its unit/source")
+            size_px=length*native_pixels/measured
+            margin=.06*pic.width
+            if size_px>pic.width-2*margin:raise ValueError("calibrated scale bar exceeds current crop")
+            side=scale.get("position","lower-right")
+            if side not in ("lower-left","lower-right","upper-left","upper-right"):
+                raise ValueError("select one crop corner")
+            left=margin if side.endswith("left") else pic.width-margin-size_px
+            y=pic.height*(.82 if side.startswith("lower") else .18)
+            color=scale.get("color","white")
+            line,=visual.plot([left,left+size_px],[y,y],linewidth=2,color=color,solid_capstyle="butt")
+            line.set_gid(key+"-scale-line")
+            label=f"{scale['length']} {cal['unit']}"
+            text=visual.annotate(label,(left+size_px/2,y),xytext=(0,3),textcoords="offset points",ha="center",va="bottom",color=color,fontsize=scale_pt)
+            text.set_gid(key+"-scale-label")
+            mapping[key]["scale_bar"]=dict(source=cal["source"],unit=cal["unit"],physical_length=length,
+                native_length_px=size_px,crop_extent=list(rect),position=side,line_id=line.get_gid(),label_id=text.get_gid())
     if key=="result" and row.get("series"):
         c=row["series"]
         with (cfg.parent/c["csv"]).open(encoding="utf-8-sig",newline="") as f:obs=list(csv.DictReader(f))
@@ -99,10 +153,10 @@ for col,key in enumerate(("question","method","result","conclusion")):
             delta_unit="pp" if contrast["unit"]=="%" else contrast["unit"]
             label=f"{target} − {reference} = {delta.quantize(quantum,rounding=ROUND_HALF_UP):+.{precision}f} {delta_unit}"
             if relative is not None:label+=f" ({relative.quantize(quantum,rounding=ROUND_HALF_UP):+.{precision}f}%)"
-            if "{contrast}" not in row["text"]:raise ValueError("put {contrast} in the result text to keep it synchronized with the source")
-            rendered_text=row["text"].replace("{contrast}",label)
+            if "{contrast}" not in visible:raise ValueError("put {contrast} in the result text to keep it synchronized with the source")
+            rendered_text=visible.replace("{contrast}",label)
             old=text_panels[-1];text_panels[-1]=(*old[:3],rendered_text,old[-1]);body.set_text(rendered_text)
-            mapping[key]["text"]=rendered_text
+            mapping[key]["text"]=row["text"].replace("{contrast}",label);mapping[key]["displayed_text"]=rendered_text
             mapping[key]["contrast_audit"]={"reference":reference,"target":target,"records":[j+2 for j in indices],
                        "reference_value":str(base),"target_value":str(end),"target_minus_reference":str(delta),
                        "relative_percent":str(relative) if relative is not None else None,
@@ -135,5 +189,14 @@ out.mkdir(parents=True,exist_ok=True)
 for ext in ("svg","pdf","png"):fig.savefig(out/("abstract."+ext),dpi=s.get("dpi",240))
 (out/"panel-map.json").write_text(json.dumps(mapping,ensure_ascii=False,indent=2))
 
-(out/"print-check.json").write_text(json.dumps({"size_mm":[round(v*25.4,2) for v in size],"body_pt":s.get("body_pt",10),"review_panels":review},indent=2))
+proof={"layout":layout}
+if "thumbnail_px" in s:
+    from PIL import Image
+    limits=s["thumbnail_px"]
+    if not isinstance(limits,list) or len(limits)!=2 or any(type(v)!=int or v<1 for v in limits):
+        raise ValueError("thumbnail_px must be a pair of positive pixel counts")
+    with Image.open(out/"abstract.png") as rendered:
+        rendered.thumbnail(tuple(limits),Image.Resampling.LANCZOS);rendered.save(out/"thumbnail.png")
+        proof["thumbnail_pixels"]=list(rendered.size)
+(out/"print-check.json").write_text(json.dumps({**proof,"size_mm":[round(v*25.4,2) for v in size],"body_pt":body_pt,"requested_body_pt":s.get("body_pt",10),"scale_label_pt":scale_pt,"review_panels":review},indent=2))
 if review:raise SystemExit("Print proof needs shorter copy or a revised layout: "+", ".join(review))

@@ -15,9 +15,28 @@ for change in plan.get("edits",[]):
     if len(matches)!=1:raise ValueError("ambiguous/stale run; inspect runs and split edit")
     matches[0].text=change["new"]
 locations=[]
+tables=[]
 for item in plan.get("append",[]):
     slide=prs.slides.add_slide(prs.slide_layouts[item["layout"]])
     for idx,text in item["slots"].items():slide.placeholders[int(idx)].text=text
+    if "assertion" in item:
+        if not slide.shapes.title or not item["assertion"].strip():raise ValueError("claim title needs a real title placeholder")
+        slide.shapes.title.text=item["assertion"]
+    for data in item.get("tables",[]):
+        ph=slide.placeholders[data["slot"]]
+        if ph.has_text_frame and ph.text.strip():raise ValueError("select an empty table slot; refusing to remove existing content")
+        rows=data["rows"];widths=data["column_widths"]
+        if not rows or not widths or min(widths)<=0 or any(len(row)!=len(widths) for row in rows):
+            raise ValueError("inconsistent table data")
+        from pptx.util import Inches
+        height=min(ph.height,Inches(.55)*len(rows))
+        frame=slide.shapes.add_table(len(rows),len(widths),ph.left,ph.top,ph.width,height)
+        table=frame.table
+        for j,width in enumerate(widths):table.columns[j].width=round(ph.width*width/sum(widths))
+        for i,row in enumerate(rows):
+            for j,value in enumerate(row):table.cell(i,j).text=value
+        ph._element.getparent().remove(ph._element)
+        tables.append(dict(page=len(prs.slides),shape=frame.shape_id,evidence_id=data["evidence_id"],rows=rows))
     for pic in item.get("pictures",[]):
         from pptx.util import Inches
         from pptx.util import Pt
@@ -52,3 +71,11 @@ if locations:
         if "caption_shape" in loc and shapes[loc["caption_shape"]].text!=loc["caption"]:
             raise ValueError("saved figure caption does not match its plan")
     a.out.with_suffix(".picture-map.json").write_text(json.dumps(locations,ensure_ascii=False,indent=2))
+
+if tables:
+    saved=Presentation(a.out)
+    for entry in tables:
+        page=saved.slides[entry["page"]-1]
+        tab=next(sh.table for sh in page.shapes if sh.shape_id==entry["shape"])
+        if [[c.text for c in row.cells] for row in tab.rows]!=entry["rows"]:raise ValueError("saved table differs from extracted PDF cells")
+    a.out.with_suffix(".table-map.json").write_text(json.dumps(tables,ensure_ascii=False,indent=2))

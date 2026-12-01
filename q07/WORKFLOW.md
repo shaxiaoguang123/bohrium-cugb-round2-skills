@@ -30,3 +30,8 @@ python /skills/weekly-skill/patch_deck.py starting.pptx edits.json revised.pptx�
 {"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
 ```
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+
+### 保留原表给出的不确定性
+新建 column 或 line 时，每个有区间的 series 可加 interval={"lower":"lo","upper":"hi","kind":"reported 95% CI"}。输入为原表的上下端点。工具按每个类别计算上下端差值，把端点和链接原工作表中心值的公式写入内嵌 Uncertainty 工作表，把可独立编辑的正负误差值引用及缓存写入原生 PowerPoint chart XML。图例系列名显式显示其误差释义；不同系列可有不同定义，还须在真实图注中说清推断对象与样本范围。在 .data-map.json 对照原记录、单位、中心值及区间。缺失区间、夹不住中心值或区间实际属于分位数等不同概念时应另选编码；不要凭均值推算置信区间。此模式额外需要 openpyxl 3.x，仅在真实工单需要误差线时使用。
+
+格式依据：Microsoft Open XML SDK [ErrorBars](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.errorbars?view=openxml-3.0.1) 和 [Minus](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.minus?view=openxml-3.0.1)。

@@ -33,3 +33,9 @@
 {"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
 ```
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+
+### 同一份材料面对不同听众
+新研究者需要先认识对象与指标；评审若熟悉背景，也可在工单允许时从主要结果开场。先逐页列明它承担的叙事功能、来源、takeaway、requires_concepts 和 introduces。让每位听众真正能理解下一页，才将作者选择的 delivery_order（原页号排列，如 [1,3,2,4]）交给 adapt_talk.py。pages 与 qa[].page 均按原稿编号；fixed_positions 列明必须保持原位置的页。脚本改变原生放映页序，保留实际幻灯片部件、已有图表和具名跳转，重新输出来源页到演讲页及 slide_id 的映射、现场问答页号与备注。时间预算与 Q&A 保持独立。已有备注应在 cues 中保留重要条件，过渡句需要按新相邻关系编写；重新朗读并检查正文内手写的页号、目录和相对跳转。“背景页压后”若导致证据结果早于必要定义，会拒绝写出成品。工单未授权换序时保持现有页序。
+
+格式依据：Microsoft [Move a slide to a new position](https://learn.microsoft.com/en-us/office/open-xml/presentation/how-to-move-a-slide-to-a-new-position-in-a-presentation)。
+改写或删减讲稿、改变页序后，旧试讲用时记在 source_rehearsal_seconds，不能作为新脚本的实测时间；完成新版试讲后再填 measured_seconds。

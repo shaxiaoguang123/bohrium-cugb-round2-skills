@@ -34,3 +34,7 @@
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
 
 含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。
+
+### 以几何包含表达结构和层级
+仅当来源明确给出“整体—组成部分”或“类别—成员”时使用：python /skills/weekly-skill/hierarchy.py structure.json OUT。输入 root 为完整树，各项含 id、label、source；每个非根节点另给 membership_source，指向它**属于该父节点**的证据。组还可设 members（子对象列表）和 columns（每行几个子对象）；长标题可用明确换行。font 选本机覆盖任务文字的字体，dpi 依工单。例如一个仪器的“读出组件”包含“探头”和“信号表”，而测量先后或信号流向应单独用连接图表达。
+成品 hierarchy.svg 的嵌套 g、文本和边框可独立选择，叶节点及组有稳定 ID，按真实文字宽度与子分组尺寸自动排版。hierarchy-map.json 保存父 ID、成员依据及根 viewBox 的实际边界；工具从最终 SVG 导出 PDF/PNG。若同一对象参与多个关系，不可为了凑树虚构成员，可按原材料绘概念网络并复用实体标识。规范依据：[W3C SVG 2，g 分组](https://www.w3.org/TR/SVG2/struct.html#Groups)；对象层次由案例来源决定。

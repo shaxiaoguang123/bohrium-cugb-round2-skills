@@ -69,6 +69,30 @@ for boundary,members in interfaces.items():
     line=ax.plot([boundary,boundary],[0,height-.05],lw=2,color="#758999",zorder=1.5)[0]
     line.set_gid("boundary-"+str(boundary))
     bands.append((float(boundary),members))
+# A cited feedback edge is drawn but does not reverse the primary reading order.
+layout_mode=s.get("layout_order","input")
+if layout_mode not in ("input","flow"):raise ValueError("layout_order must be input or flow")
+if layout_mode=="flow":
+    from graphlib import CycleError, TopologicalSorter
+    for _,members in bands:
+        nodes={n["id"]:n for n in members}
+        parents={k:[] for k in nodes}
+        for edge in s["edges"]:
+            head,tail=edge["from"],edge["to"]
+            if head not in nodes or tail not in nodes or head==tail:continue
+            if edge.get("feedback") or edge["type"] in ("binding","association"):continue
+            parents[tail].append(head)
+        sorter=TopologicalSorter(parents)
+        try:sorter.prepare()
+        except CycleError as exc:
+            raise ValueError("Cyclic directional claims: identify a source-backed feedback edge, or choose input order.") from exc
+        order={key:i for i,key in enumerate(nodes)}
+        placed=[]
+        while sorter.is_active():
+            ready=sorted(sorter.get_ready(),key=order.__getitem__)
+            placed.extend(nodes[key] for key in ready)
+            sorter.done(*ready)
+        members[:]=placed
 for centre,members in bands:
     for i,n in enumerate(members):
         y=(height-.55)*(len(members)-i)/(len(members)+1)
@@ -82,8 +106,13 @@ if encoding:
     fig.colorbar(ScalarMappable(norm=scale,cmap=palette),ax=ax,orientation="horizontal",shrink=.62,pad=.04,
                  label=encoding["condition"]+" · "+encoding["unit"]+"   |   grey: unreported")
 fig.canvas.draw()
-styles={"activation":("-|>","#116d66"),"inhibition":("-[","#ad463d"),"binding":("-","#665c81"),"transport":("->","#2d5792")}
-styles.update(modification=("->","#755294"),recruitment=("->","#ab7419"),association=("-","#665c81"),cleavage=("->","#725e60"))
+styles={"activation":("-|>","#116d66"),"inhibition":("-[,lengthB=0,widthB=.42","#ad463d"),"binding":("-","#665c81"),"transport":("->","#2d5792")}
+styles.update(modification=("->","#755294"),recruitment=("->","#ab7419"),association=("-","#49545c"),cleavage=("->","#725e60"))
+def relation_style(kind,indirect):
+    if kind=="association":
+        return "-." if indirect else ":"
+    return "--" if indirect else "-"
+
 used=[]
 for e in s["edges"]:
     record(e);a,b=[patches[e[k]] for k in ("from","to")]
@@ -94,7 +123,9 @@ for e in s["edges"]:
             return ("interface",tuple(sorted(node["interface"]))) if "interface" in node else ("compartment",node["compartment"])
         if location(ledger[e["from"]])==location(ledger[e["to"]]):
             raise ValueError("transport endpoints need distinct location records")
-    style="--" if e.get("indirect") else "-"
+    indirect=e.get("indirect",False)
+    if not isinstance(indirect,bool):raise ValueError("indirect must be true or false")
+    style=relation_style(kind,indirect)
     u=a.get_position();v=b.get_position()
     if a is b:
         from matplotlib.path import Path as MplPath
@@ -106,23 +137,31 @@ for e in s["edges"]:
         patch=FancyArrowPatch(path=path,arrowstyle=arrow,color=color,linestyle=style,mutation_scale=13,linewidth=1.6,zorder=3)
         label_point=(right+reach*.55,y)
     else:
-        patch=FancyArrowPatch(u,v,patchA=a.get_bbox_patch(),patchB=b.get_bbox_patch(),arrowstyle=arrow,connectionstyle=f"arc3,rad={e.get('bend',0)}",color=color,linestyle=style,mutation_scale=13,linewidth=1.6,zorder=3)
+        patch=FancyArrowPatch(u,v,patchA=a.get_bbox_patch(),patchB=b.get_bbox_patch(),arrowstyle=arrow,connectionstyle=f"arc3,rad={e.get('bend',.38 if e.get('feedback') else 0)}",color=color,linestyle=style,mutation_scale=13,linewidth=1.6,zorder=3)
         label_point=((u[0]+v[0])/2,(u[1]+v[1])/2)
     patch.set_gid(e["id"]);ax.add_patch(patch)
-    if e.get("label"):
-        label=ax.annotate(e["label"],e.get("label_xy",label_point),textcoords="offset points",xytext=(3,3),fontsize=8,color=color,bbox=dict(fc="white",ec="none",alpha=.90),zorder=5)
+    evidence_level=e.get("evidence_level")
+    if evidence_level is not None and evidence_level not in ("observed","inferred","unknown"):
+        raise ValueError("evidence_level must be observed, inferred, or unknown")
+    caption=[e["label"]] if e.get("label") else []
+    if evidence_level:caption.append(evidence_level)
+    if e.get("condition"):caption.append("condition: "+e["condition"])
+    if caption:
+        label=ax.annotate("\n".join(caption),e.get("label_xy",label_point),textcoords="offset points",xytext=(3,3),fontsize=8,color=color,bbox=dict(fc="white",ec="none",alpha=.90),zorder=5)
         label.set_gid(e["id"]+"-label")
-    key=(kind,style)
+    key=(kind,indirect)
     if key not in used:used.append(key)
 # Place legend entries in a reserved band; draw the actual endpoint, not a color swatch.
 legend_cols=max(1,min(len(used),len(ids)*2))
 legend_rows=math.ceil(len(used)/legend_cols)
 ax.set_ylim(-.27*(legend_rows+1),height)
-for i,(kind,style) in enumerate(used):
+for i,(kind,indirect) in enumerate(used):
+    style=relation_style(kind,indirect)
     col=i%legend_cols;row=i//legend_cols
     x=col*len(ids)/legend_cols+.02;y=-.17-row*.27;arrow,color=styles[kind]
-    ax.add_patch(FancyArrowPatch((x,y),(x+.12,y),arrowstyle=arrow,color=color,linestyle=style,mutation_scale=11))
-    ax.text(x+.14,y,kind+(" (indirect)" if style=="--" else ""),va="center",fontsize=8)
+    glyph=FancyArrowPatch((x,y),(x+.12,y),arrowstyle=arrow,color=color,linestyle=style,mutation_scale=11)
+    glyph.set_gid("edge-key-"+kind+("-indirect" if indirect else ""));ax.add_patch(glyph)
+    ax.text(x+.14,y,kind+(" (indirect)" if indirect else ""),va="center",fontsize=8)
 kinds=list(dict.fromkeys(n["kind"] for n in s["nodes"] if "kind" in n))
 for i,k in enumerate(kinds):
     ax.text((i+.5)*len(ids)/len(kinds),-.19-legend_rows*.27,k,ha="center",va="center",fontsize=7,

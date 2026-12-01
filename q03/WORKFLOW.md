@@ -31,3 +31,15 @@
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
 
 含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。
+
+### 按原研究修复过程调节端点和原图例
+
+先区分实体、过程与活动。只有资料支持“实体对某个具体过程的通量有正/负调节”才采用相应的 PD 调节弧；催化须有催化证据。若仅观察到共定位、条件相关或下游数量变化，保留作者的限定，勿升级为催化或直接作用。沿原 SVG 路径确定哪一端在过程节点旁，给出证据原句、定位和解释。
+
+示意命令：python /skills/weekly-skill/modulation.py starting.svg edits.json final.svg。edits 的 arcs 每项含 id（真实 path/line/polyline）、entity_id、process_id、process_at（start/end）、expected_marker（CSS 行内值/属性，原无标记则 null）、role（stimulation/inhibition/catalysis）、source、quote、interpretation；protected 是须逐字保留的组 ID。legend 指定只包含待替换图例的现有组 id 和 labels，如 {"id":"mod-legend","labels":{"inhibition":"抑制过程"}}。应单独选中图例子组，保留其余注释；row_height、font_size 使用该图例本地坐标。将所需的来源支持关系全部列入这个子组，切勿移除其他类别。旧图中直接画出来的三角形、外部 CSS 和其他符号体系应逐对象手工处理，以原规范为准。
+
+工具生成可编辑空心箭头、垂直短杠、空心圆并在图例复用同一 SVG marker，保留原路径曲率、端点位置、母图和图例组变换。读 final.modulation.json，按证据逐条核验，并从 final.svg 重新导出、放大查看 process_at 是否确实落在目标过程一侧。符号语义依据 [SBGN 官方 Symbols](https://sbgn.github.io/symbols#pd-stimulation) 中 PD Stimulation、PD Inhibition、PD Catalysis；这里仅应用这些弧端约定，不作全图 SBGN 合规声明。
+
+生成模式的无色阅读约定：明确物理结合 binding 为无向实线，统计关联、共同变化或共定位标 association 为无向点线；间接结合用虚线，间接关联用点划线。正文及自动图例复用同一线型和端点定义；一般抑制使用垂直单 T 杠。evidence_level 可标 observed/inferred/unknown，condition 记录材料的成立条件，均显示在边旁并保留在源映射。indirect 描述作用链的直接性，与是否属于推断分开记录。原文仅观测到相关性就保留 association，即使证据充分也不提升为物理结合；这些线型是本图的局部约定，不能覆盖工单给定的图例。
+
+区室内节点在材料里的列举顺序可能与通路方向相反。新绘通路可设 `layout_order: "flow"`，工具在同一区室或同一界面带内按有向关系由上到下排版，同层按输入顺序；结合、共变关系不提供上下游约束。材料明确指出的反馈边标 `feedback: true`，保留调控端点并从侧面回连。未区分主线的有向环会提示核对来源，已有指定版式可继续使用 `input`。区室顺序仍由来源决定。

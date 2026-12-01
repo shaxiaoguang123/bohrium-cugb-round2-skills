@@ -33,3 +33,10 @@ python /skills/weekly-skill/abstract.py abstract.json OUT 输出一页 SVG/PDF/P
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
 
 含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。
+
+### 让关键实测结果在缩略图中仍可阅读
+当读者需要一眼看出一幅主结果图时，layout="result-focus" 将左列留给问题和方法，右侧跨行放大结果，底部完整呈现有条件结论。thumbnail_px=[最大宽,最大高] 另导出该显示窗口下的实际缩小 PNG；正文与期刊具体工单优先，不把某一出版商的尺寸当作统一标准。打开缩略图核对读图起点、主结果、单位和终点。此布局依据 Elsevier 作者指南对单一阅读方向和缩图可读性的建议。
+https://www.elsevier.com/researcher/author/tools-and-resources/graphical-abstract
+
+若源显微/测量图像有真实原始横向校准，且需要重绘比例尺，在 source_panel 中填 scale_bar={"length":10,"calibration":{"length":20,"pixel_distance":100,"unit":"µm","source":"原始标定记录位置"},"position":"lower-right","color":"white"}。程序依据原生图像像素坐标计算尺长，再叠到裁剪后的图上，线与文字为独立可编辑的 SVG 元素。只在原图与标定具有同一成像像素比例时使用；已带正确比例尺时保留，不重复叠加；未知标定不能靠 DPI、PDF 像素或缩放倍率猜造。检查图内颜色对比以及尺位置是否遮挡关键对象。
+聚焦布局设置 thumbnail_px 后，按实际发刊尺寸和等比缩略图计算字号：正文至少 thumbnail_body_px（默认 10px），比例尺至少 thumbnail_scale_px（默认 9px）。body_pt 为该模式下的印刷字号下限；必须严格固定字体时勿启用自动缩图适配。图像面板会依据实际折行后的正文下沿调整位置和可用高度。短语太长可提供逐面板 short_text，在 panel-map 同时保留全文及真实显示内容；须忠实保留条件、单位与结论范围。未启用该焦点模式或未要求缩图时沿用原字号。

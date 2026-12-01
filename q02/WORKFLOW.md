@@ -35,3 +35,6 @@
 显式缺测与原表未出现的组合分别用斜线、点纹表示；missing_labels 可按 reported missing / absent combination 自定义图例。
 
 含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。
+
+### 从独立观测生成可复算的箱线图
+工单要求分布而非均值时用 python /skills/weekly-skill/replicates.py spec.json OUT，示意 spec 为 {"csv":"observations.csv","group":"condition","unit_id":"sample","value":"signal","ylabel":"Signal (mV)","display":"box","where":{"phase":"test"}}。箱体 Q1–Q3、中位数线、按 1.5 IQR 规则确定的上下须和每个原始点分别可编辑。须端通常是界限以内的最远观测，不能直接把 Q1−1.5 IQR / Q3+1.5 IQR 当作画出的须端。在相应栅栏内若没有观测值达到该侧箱边，Matplotlib 将须端收回到 Q1 或 Q3，此数可能由插值产生。此时相应组标签以 Q1* / Q3* 标明插值箱边，图下注释解释星号，whisker_endpoints 标 basis=interpolated_box_edge、source_records=[]，并给出用于复算四分位的原表观测、排序位置和权重。若须端等于原始值则标 observed，列出全部同值记录。不要以距离最近的观测冒充须端。示例 [1,1,1,100] 的上须与 Q3 均为 25.75，原表没有 25.75；同时展示原始点与 n。须外点用不同记号并保留记录号，不能自动删为“错误观测”。series-map.json 记录分组、筛选、四分位数、实际须端、独立单位和原表记录号（表头=1）。配对设计另行表现个体内变化，不把本工具推为配对统计分析。箱图定义来自 [Matplotlib 官方 boxplot 文档](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.boxplot.html)。

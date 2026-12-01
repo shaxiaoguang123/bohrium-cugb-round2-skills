@@ -30,3 +30,10 @@
 {"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
 ```
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+
+### 直接把论文 PDF 表格变成可编辑结果页
+用工作单限定的比较对象、度量单位和结论强度写 claim；结果页可设 title_from_claim=true，将这一句真正写入模板标题。一个短句承担一个信息点，图或表承载证据。来源方法参考 Michael Alley 的 assertion–evidence 教学：https://www.assertion-evidence.com/
+
+如果表格有真实 PDF 文字层且行列边界可辨，在相应 evidence 项提供 page、quote、table_grid={"rows":[y0,y1,y2,...],"columns":[x0,x1,x2,...],"slot":1}。边界为 PyMuPDF 未旋转 PDF 点坐标，涵盖表头和需要的完整观测行；这里不同于裁图所用的显示坐标。按原始词的包围框逐格还原，保留精度、单位、负号、CI 和脚注记号；原表确有空格时用 blank_cells=[[行,列]]（从 0 起），不把未报告当零。先运行 paper_assets.py，再用 slides.py，源表逐格位置在 paper-map.json，保存后的页/原生表形状与内容在 *.table-map.json 通过 evidence_id 对齐。看最终 PDF 的数值、列宽和引用。复杂跨栏表头或扫描件先按原图/人工校对处理，勿用不可靠网格拆分源词。原始 word 坐标定义见 PyMuPDF 官方文档：https://pymupdf.readthedocs.io/en/latest/app1.html#words
+
+表格提取按未旋转 PDF 坐标聚合同一视觉行，再逐行从左至右读词。手工或绘图软件生成的 PDF 可能先写单位再写数字；以实际版面核对组合值。右向左、竖排或多层公式等异向数据需另行人工核对。
