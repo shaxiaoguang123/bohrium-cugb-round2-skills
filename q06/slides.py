@@ -14,68 +14,51 @@ for change in plan.get("edits",[]):
     matches=[r for para in shape.text_frame.paragraphs for r in para.runs if r.text==change["old"]]
     if len(matches)!=1:raise ValueError("ambiguous/stale run; inspect runs and split edit")
     matches[0].text=change["new"]
-locations=[]
-tables=[]
+bound_pages=[]
 for item in plan.get("append",[]):
     slide=prs.slides.add_slide(prs.slide_layouts[item["layout"]])
     for idx,text in item["slots"].items():slide.placeholders[int(idx)].text=text
+    verified=[]
     if "assertion" in item:
-        if not slide.shapes.title or not item["assertion"].strip():raise ValueError("claim title needs a real title placeholder")
+        if not slide.shapes.title:raise ValueError("source-bound result requires an editable title slot")
         slide.shapes.title.text=item["assertion"]
-    for data in item.get("tables",[]):
-        ph=slide.placeholders[data["slot"]]
-        if ph.has_text_frame and ph.text.strip():raise ValueError("select an empty table slot; refusing to remove existing content")
-        rows=data["rows"];widths=data["column_widths"]
-        if not rows or not widths or min(widths)<=0 or any(len(row)!=len(widths) for row in rows):
-            raise ValueError("inconsistent table data")
-        from pptx.util import Inches
-        height=min(ph.height,Inches(.55)*len(rows))
-        frame=slide.shapes.add_table(len(rows),len(widths),ph.left,ph.top,ph.width,height)
-        table=frame.table
-        for j,width in enumerate(widths):table.columns[j].width=round(ph.width*width/sum(widths))
-        for i,row in enumerate(rows):
-            for j,value in enumerate(row):table.cell(i,j).text=value
-        ph._element.getparent().remove(ph._element)
-        tables.append(dict(page=len(prs.slides),shape=frame.shape_id,evidence_id=data["evidence_id"],rows=rows))
     for pic in item.get("pictures",[]):
         from pptx.util import Inches
         from pptx.util import Pt
         from PIL import Image
         path=a.plan.parent/pic["file"];x,y=Inches(pic["x"]),Inches(pic["y"])
         bw=Inches(pic["width"]);bh=Inches(pic["height"]) if "height" in pic else prs.slide_height-y
+        if pic.get("sha256") and hashlib.sha256(path.read_bytes()).hexdigest()!=pic["sha256"]:
+            raise ValueError("evidence asset differs from source extraction")
         with Image.open(path) as im:iw,ih=im.size
         caption=pic.get("caption");caption_h=Inches(pic.get("caption_height",.32)) if caption else 0
         if min(bw,bh-caption_h)<=0 or min(x,y)<0 or x+bw>prs.slide_width or y+bh>prs.slide_height:raise ValueError("image/caption slot outside slide")
         scale=min(bw/iw,(bh-caption_h)/ih);pw,ph=round(iw*scale),round(ih*scale)
-        shp=slide.shapes.add_picture(str(path),x+(bw-pw)//2,y,pw,ph)
-        loc=dict(page=len(prs.slides),picture_shape=shp.shape_id,image_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
-        if pic.get("evidence_id"):
-            loc["evidence_id"]=pic["evidence_id"]
-            if any(v["evidence_id"]==loc["evidence_id"] for v in locations):raise ValueError("duplicate picture evidence ID")
-            locations.append(loc)
+        picture=slide.shapes.add_picture(str(path),x+(bw-pw)//2,y,pw,ph)
         if caption:
             box=slide.shapes.add_textbox(x,y+ph,bw,caption_h)
-            loc.update(caption_shape=box.shape_id,caption=caption)
             box.text_frame.text=caption;box.text_frame.paragraphs[0].font.size=Pt(pic.get("caption_pt",11))
+        if pic.get("evidence_id"):
+            verified.append(dict(id=pic["evidence_id"],picture_id=picture.shape_id,sha256=pic["sha256"],caption_id=box.shape_id if caption else None,caption=caption))
     slide.notes_slide.notes_text_frame.text=item["notes"]
+    if "source_contrast" in item:
+        bound_pages.append(dict(page=len(prs.slides),title_id=slide.shapes.title.shape_id,contrast=item["source_contrast"],pictures=verified))
 if len(prs.slides)!=plan["total"]:raise ValueError("slide count differs from workorder")
 if not a.out or a.out.resolve()==a.input.resolve():raise ValueError("use separate output file")
-prs.save(a.out)
-
-if locations:
-    saved=Presentation(a.out)
-    for loc in locations:
-        shapes={sh.shape_id:sh for sh in saved.slides[loc["page"]-1].shapes}
-        if hashlib.sha256(shapes[loc["picture_shape"]].image.blob).hexdigest()!=loc["image_sha256"]:
-            raise ValueError("embedded image differs from cited source crop")
-        if "caption_shape" in loc and shapes[loc["caption_shape"]].text!=loc["caption"]:
-            raise ValueError("saved figure caption does not match its plan")
-    a.out.with_suffix(".picture-map.json").write_text(json.dumps(locations,ensure_ascii=False,indent=2))
-
-if tables:
-    saved=Presentation(a.out)
-    for entry in tables:
-        page=saved.slides[entry["page"]-1]
-        tab=next(sh.table for sh in page.shapes if sh.shape_id==entry["shape"])
-        if [[c.text for c in row.cells] for row in tab.rows]!=entry["rows"]:raise ValueError("saved table differs from extracted PDF cells")
-    a.out.with_suffix(".table-map.json").write_text(json.dumps(tables,ensure_ascii=False,indent=2))
+if not bound_pages:
+    prs.save(a.out)
+else:
+    import tempfile,os
+    with tempfile.TemporaryDirectory(dir=a.out.parent) as tmp:
+        staged=Path(tmp)/"review.pptx";prs.save(staged);reopened=Presentation(staged)
+        for row in bound_pages:
+            sl=reopened.slides[row["page"]-1];shapes={sh.shape_id:sh for sh in sl.shapes};c=row["contrast"]
+            if shapes[row["title_id"]].text!=c["title"] or sl.notes_slide.notes_text_frame.text!=c["notes"]:
+                raise ValueError("source-bound title or speaker notes lost at save")
+            records=[r for r in row["pictures"] if r["id"]==c["evidence_id"]]
+            if len(records)!=1:raise ValueError("source-bound picture must occur once")
+            r=records[0]
+            if hashlib.sha256(shapes[r["picture_id"]].image.blob).hexdigest()!=r["sha256"] or shapes[r["caption_id"]].text!=c["caption"]:
+                raise ValueError("source-bound picture or caption differs at save")
+        os.replace(staged,a.out)
+    a.out.with_suffix(".bound.json").write_text(json.dumps(bound_pages,ensure_ascii=False,indent=2))

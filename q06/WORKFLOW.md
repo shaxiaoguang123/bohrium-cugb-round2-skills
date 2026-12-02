@@ -21,19 +21,29 @@
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
 
-### 同页多图的证据、防串图与成稿回读
-一页有多张图/子图时，仅在该页找到引文不足以定位图。为裁图的 evidence 项加 caption_anchor={"box":[x0,y0,x1,y1],"text":"该图或子图实际图号及标题","max_gap_pt":36}。box 与 crop 均取页面显示坐标，应紧贴相应单图或子图的图注。脚本只在此框内查文字，避免 Fig. 1 误配 Fig. 10；默认按上下图注检查，横向重叠至少为较窄一方的一半且竖向间隔不超过指定值。明确的左右侧注或旋转后横排的图注设 axis="horizontal"，按相应轴交换检查。跨栏长图注还须人工定位子图标记，不能单靠放宽阈值。paper-map.json 保存定位、像素文件 SHA 和 evidence_id；slides.py 落盘后回读真实 shape_id、图像二进制及可编辑图注，将 *.picture-map.json 中的同一 evidence_id 与原页记录合并进最终 content_map。几何与引文匹配后仍须核实所选图面是否支持页面结论。
+### 将一个定量结果写进整套演讲稿
 
-### 独立重算显示在成品上的比较数值
-在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
+同页两张图、两组条件或正文／补充材料容易混淆。先读论文的结果段和限制，确定一句具体问题：在哪个条件，用什么量纲，比哪两组？用 paper_assets.py → slides.py 的既有命令生成原生幻灯片。一般背景及定性讨论沿用 page/quote；有明确图号的结果图在 evidence 加 panel_anchor，比较页再加 contrast。优先使用图注或图内精确印出的数字。只有柱高、扫描图片或缺少同条件的原始数值时，保留原图并准确口述方向；在备注说明不能读出的数值。
+
+以下是**一项 evidence 记录**。坐标由实际页读取，单位是 PDF 点，原点为显示页左上。page 是包含封面的物理页序（从 1 开始）。用实际 PDF 的 page.get_text("words") 检查字框，旋转页乘 page.rotation_matrix 映射至显示页。先选紧贴图的标题行，再检查标尺、图例和误差线未裁掉。box 需完整含图标题，可含图注数据行；source_box 需完整圈定目标条件行。以纸面词序和原文单位填写 prefix、record_start 和 scope。
+
 ```json
-{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
+{
+  "page": 3, "quote": "Cold sensor response.",
+  "crop": [35,70,535,200],
+  "place": {"x": 0.8, "y": 1.7, "width": 8.35, "height": 3.4, "caption_height": 0.55, "caption_pt": 17},
+  "panel_anchor": {"figure":"Fig. 1", "caption":"Fig. 1. Cold sensor response.", "box":[32,206,585,245], "side":"below", "max_gap_pt":25},
+  "contrast": {
+    "source_box":[35,225,585,244], "condition":"cold", "record_start":"cold:",
+    "test":{"name":"Test","prefix":"Test ="},
+    "reference":{"name":"Reference","prefix":"Reference ="},
+    "unit":"mV", "scope":"n = 6 paired readings; one instrument"
+  }
+}
 ```
-用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
 
-### 直接把论文 PDF 表格变成可编辑结果页
-用工作单限定的比较对象、度量单位和结论强度写 claim；结果页可设 title_from_claim=true，将这一句真正写入模板标题。一个短句承担一个信息点，图或表承载证据。来源方法参考 Michael Alley 的 assertion–evidence 教学：https://www.assertion-evidence.com/
+上例的原文数据行是 `cold: Test = 5.0 mV; Reference = 8.0 mV; n = 6 paired readings; one instrument.`。计算采用 Test 减 Reference。幻灯片结论为 −3.0 mV；图注展示 Fig. 1 与两组原读数；备注保留样本范围和物理页号。数值来自行内唯一的带单位读数。若同一文字区域含相邻条件，可用 record_end 指定下一行的唯一标记。子图可在 panel_anchor 内加 `"subpanel":{"label":"(b)","box":[...]}`，框定裁图区内原本印刷的标记。相邻图引用同号子图时需同时核实总图号与分面标签。
 
-如果表格有真实 PDF 文字层且行列边界可辨，在相应 evidence 项提供 page、quote、table_grid={"rows":[y0,y1,y2,...],"columns":[x0,x1,x2,...],"slot":1}。边界为 PyMuPDF 未旋转 PDF 点坐标，涵盖表头和需要的完整观测行；这里不同于裁图所用的显示坐标。按原始词的包围框逐格还原，保留精度、单位、负号、CI 和脚注记号；原表确有空格时用 blank_cells=[[行,列]]（从 0 起），不把未报告当零。先运行 paper_assets.py，再用 slides.py，源表逐格位置在 paper-map.json，保存后的页/原生表形状与内容在 *.table-map.json 通过 evidence_id 对齐。看最终 PDF 的数值、列宽和引用。复杂跨栏表头或扫描件先按原图/人工校对处理，勿用不可靠网格拆分源词。原始 word 坐标定义见 PyMuPDF 官方文档：https://pymupdf.readthedocs.io/en/latest/app1.html#words
+若要中文讲稿或领域术语，可在 contrast.wording 中设置 title、caption、notes 三个独立格式字符串。例如标题 `{condition}条件下，{test}减去{reference}为 {delta} {unit}`；图注 `{figure}｜{condition}：{test} {test_value} {unit}，{reference} {reference_value} {unit}`；备注 `{condition}下差值为 {delta} {unit}。研究范围：{scope}。原图见{figure}，论文物理第{source_page}页。`。范围说明应保留原文措辞；涉及置信区间、汇总统计或因果关系时，须另行解释作者的计算与实验设计。结果页需要原生标题占位符。其余正文按工单组织，删去与当前条件冲突的旧段落。
 
-表格提取按未旋转 PDF 坐标聚合同一视觉行，再逐行从左至右读词。手工或绘图软件生成的 PDF 可能先写单位再写数字；以实际版面核对组合值。右向左、竖排或多层公式等异向数据需另行人工核对。
+paper-map.json 可复核图号、裁图坐标、原文行、两组标签/值、运算方向和图片哈希。slides.py 在保存后重新读取实际页码、形状 ID、原生标题、可编辑图注、备注及图片字节，将逐项对应写入与输出同名的 .bound.json。交付时实际导出 PDF，核对标题、数值符号和单位可见，口述中保留样本、仪器与推断限制。
