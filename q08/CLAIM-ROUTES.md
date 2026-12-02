@@ -1,0 +1,11 @@
+# Ground an audience route in the saved talk
+
+Add claim_bindings to an audience adaptation plan when numeric conclusions, caveats, or Q&A evidence need page-level verification. The normal adaptation entry point reopens the saved PPTX and reads each object and internal jump. Use its returned claim-route report alongside the rendered slide inspection.
+
+Each binding has a unique id, role, stable page_key, and either shape_id or a unique shape_name on that slide. source selects an original file within the plan's material directory and a quote. Locate JSON values with pointer, CSV values with 1-based record plus column and optional where conditions, and PDF quotes with the 1-based physical page. Choose a meaningful, displayed phrase taken from the selected record. A bare numeric result also requires the separately verified source unit via unit_column or unit_pointer. Derived claims accept the two-operand calculation schema in evidence.py.
+
+- For a result, bind its editable text object. For a native table, specify the exact 1-based cell as [row,column]. For a simple, single-plot category chart, specify point with the exact series and category plus their series_column and category_column in the same CSV record (or series_pointer and category_pointer for JSON); its numeric source and visible value-axis unit title must agree. Use an editable evidence annotation for plots with multiple axes or unsupported types.
+- For a visible qualification, use role "limit" and qualifies equal to the result ID. Keep it on the same actual slide. Optional notes_text also checks the spoken cue on that slide and requires the verified phrase in that cue.
+- For defense evidence already on a main result page, bind the named object directly. For a backup answer add via with the opening main page_key and its button shape_id or shape_name. The button's saved internal link must arrive at the bound evidence page. Hidden backup slides are supported.
+
+The report identifies physical pages, shape IDs, source records, and recomputed values. The check verifies the declared excerpts, chart points, and routes. Factual interpretation, completeness of the source selection, overlap, and legibility still need inspection in the presentation and its rendered previews.

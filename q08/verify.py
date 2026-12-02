@@ -57,6 +57,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("case",type=Path);p.add_argument("root",type=Path);p.add_argument("files",nargs="*")
     p.add_argument("--draft",type=Path,help="write result.json atomically only after verification")
+    p.add_argument("--show-pdf",type=Path,help="projected PDF path relative to output, listed in export_artifact")
     a=p.parse_args()
     case=json.loads(a.case.read_text());root=a.root.resolve()
     r=json.loads((a.draft or root/"result.json").read_text())
@@ -81,6 +82,13 @@ def main():
         if f not in verified:verified[f]=inspect_file(f)
     decks=[f for f in by_field["editable_source"] if f.suffix.lower()==".pptx"]
     pdfs=[f for f in by_field["export_artifact"] if f.suffix.lower()==".pdf"]
+    if a.show_pdf:
+        from pptx import Presentation
+        show=(root/a.show_pdf).resolve()
+        if len(decks)!=1 or show not in pdfs:raise ValueError("declare one source deck and the projected PDF in export_artifact")
+        visible=sum(sl._element.get("show","1") not in ("0","false") for sl in Presentation(decks[0]).slides)
+        if visible==0 or verified[show]!=visible:raise ValueError("projected PDF disagrees with the visible page count")
+        pdfs=[f for f in pdfs if f!=show]
     if len(decks)==len(pdfs)==1 and verified[decks[0]]!=verified[pdfs[0]]:raise ValueError("deck and PDF page counts disagree; regenerate the preview")
     if a.draft:
         payload=json.dumps(r,ensure_ascii=False,indent=2,allow_nan=False)+"\n"

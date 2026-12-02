@@ -43,5 +43,7 @@ if __name__=="__main__":
             reject("qa_cards.py",".","unlinked.pptx","card","cards","--linked-deck","locked-change.pptx","--locked","1");assert not Path("locked-change.pptx").exists()
             card["source"]["quote"]="unreported setting";dump("card",[card]);reject("qa_cards.py",".","unlinked.pptx","card","cards","--linked-deck","unverified.pptx");assert not Path("unverified.pptx").exists()
             print("Evidence-backed Q&A, editable reserved backup slide, native forward/return jumps, fixed page count, locked-page and unresolved quote rejection verified.")
+            from route_example import example as route_example
+            route_example(Path("audience-route"))
         finally:
             os.chdir(previous)

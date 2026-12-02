@@ -34,8 +34,25 @@
 ```
 用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
 
-### 同一份材料面对不同听众
-新研究者需要先认识对象与指标；评审若熟悉背景，也可在工单允许时从主要结果开场。先逐页列明它承担的叙事功能、来源、takeaway、requires_concepts 和 introduces。让每位听众真正能理解下一页，才将作者选择的 delivery_order（原页号排列，如 [1,3,2,4]）交给 adapt_talk.py。pages 与 qa[].page 均按原稿编号；fixed_positions 列明必须保持原位置的页。脚本改变原生放映页序，保留实际幻灯片部件、已有图表和具名跳转，重新输出来源页到演讲页及 slide_id 的映射、现场问答页号与备注。时间预算与 Q&A 保持独立。已有备注应在 cues 中保留重要条件，过渡句需要按新相邻关系编写；重新朗读并检查正文内手写的页号、目录和相对跳转。“背景页压后”若导致证据结果早于必要定义，会拒绝写出成品。工单未授权换序时保持现有页序。
+原生稿含隐藏答辩页时，运行 `python /skills/weekly-skill/deck_proof.py talk.pptx proof --show-pdf`。主输出 talk.pdf 包含所有物理页，以供审阅及核验备份证据；talk-show.pdf 依放映顺序展示可见页。render-audit.json 记录两种 PDF 各页对应的原生物理页。按工单交付相应版本，验证完整 PPTX 时将全册审阅版作为对应的 PDF，台上讲解预算只计可见主线。导出使用 LibreOffice 的 ExportHiddenSlides 选项。
+两份 PDF 都列在 export_artifact 时，给 verify.py 追加 `--show-pdf proof/talk-show.pdf`（相对于输出目录），分别按可见页数和全册页数核验。
 
-格式依据：Microsoft [Move a slide to a new position](https://learn.microsoft.com/en-us/office/open-xml/presentation/how-to-move-a-slide-to-a-new-position-in-a-presentation)。
-改写或删减讲稿、改变页序后，旧试讲用时记在 source_rehearsal_seconds，不能作为新脚本的实测时间；完成新版试讲后再填 measured_seconds。
+### 为一次具体决策重排主讲与备用页
+
+仅在工单允许改变顺序、可见性及备注时启用 narrative_route。如工单锁定顺序，继续原有逐页 cue 路径。先读真实调查、对照、样本与范围，将受众需要做的决策写成一句话。把关键限制贴在其限定结论的**同一可见页**，首先安排听众理解比较所需的最短铺垫；熟悉方法的组会可以提前讲现象，再展示重现实验条件。把需要追问才用的细节放入备用页；留给问答的秒数单独计算。
+
+运行 `python /skills/weekly-skill/route_example.py /app/work/route-demo`（给新的路径）。脚本生成明确标注的合成来源 study.json、原生初稿和可直接修改的 cues.json，按正常入口生成主讲稿，并检查硬时限反例。正式案例用实际研究材料替换示意输入；编号和数值必须重读。运行命令：
+
+```bash
+python /skills/weekly-skill/adapt_talk.py draft.pptx cues.json build
+python /skills/weekly-skill/rehearse.py build/talk.pptx build/timing.json build/rehearsal
+```
+
+pages 仍按初稿的物理顺序给出，每行增加该实际页面的唯一 key。title 核对初稿真实标题。每个工作单 audience 选择 narrative_route.profiles 中的一项；该项的 goal 写清听众决策，main、backup 的 key 合计覆盖全部原页，各 reasons 给出上台或备查的**具体理由**。must_speak 指定必须在台上讲到的结果或限制页；locked 是须同时维持物理位置、可见性与备注的 key。audience_knows、页级 introduces / requires_concepts 使用同一组术语，符合听众真实先验。bridges 以出发页 key 为键，为每个非末页指定 to、实际要说的话 text 及 seconds。每页 cues 包含 id、text、seconds、required、source；核心讲解、概念前提与跨页过渡先计费，余量再分配给受众关心的可选内容。
+
+主讲与备用页继续使用原始页面、母版、原生图表及媒体。输出 choices.json 记录原页到新页、理由、cue 及来源，timing.json 仅安排主讲页；备用页不占台上预算。Q&A 的 page 填**初稿**物理页，backup_key 指向保留的答辩依据。如原稿提供导航控件，可加 navigation，如 `{"open":{"shape_id":6,"text":"查看对照"},"return":{"shape_id":5,"text":"返回结论"}}`，按两页各自的真实控件填 ID。工具把页号重映射至最终页序，写入并核对原生跳转。已有自定义放映或章节结构的稿件应由实际编辑流程迁移并复核。
+
+通过 claim_bindings 把来源定位到**保存后**的原生对象。完整正例见 route_example.py；每项含唯一 id、role、page_key、shape_id 或 shape_name、source。role=result 是需保留的主张；role=limit 通过 qualifies 绑定对应结果，notes_text 可进一步核验讲稿中的限制；role=defense 可用 via={page_key,shape_id} 核实从结果页真的能跳到备份证据。source 可引用真实 PDF 物理页、CSV 数据行或 JSON 指针，格式沿用 evidence.py。在允许的改写中选可逐字回读的短语或用 calculation 重算数值。用成品 PPTX 与源材料复核 claim-route.json；不同对象中各出现一个关键词不能代替同一条件的科学判断。
+
+余量是可用缓冲。只有演讲者对**该版**逐页试讲后，才传入 rehearsal_observation，其 script_sha256 取自该版 timing.json，source 指向实际计时记录，seconds_by_key 保存已计时主讲页的秒数；缺页仅报告已测量的单页。来源稿、听众、顺序、讲词或时间安排变化会使旧记录标为待重测。照相、导出 PDF、读取讲稿或估算语速均不能填充实测字段。
+若在 PowerPoint 中又手改了已生成的 talk.pptx，旧 timing.json 的文件指纹会与成稿不同。把实际修改合回原稿或工作单，重新生成该版讲者稿和计时记录。
