@@ -15,6 +15,9 @@
 
 多图/多系列以原表为唯一数值来源。python /skills/weekly-skill/panels.py spec.json OUT；spec 含 csv、series（系列列名）、panels，每项例如 {"title":"a · Signal","kind":"bar","where":{"phase":"test"},"x":"condition","y":"mean","error":"se","error_kind":"SEM across independent samples","xlabel":"Condition","ylabel":"Signal (mV)"}。kind 也支持 scatter、line。组色在多面板保持一致，每个柱或点都有来自原 CSV 数据记录的 SVG id。用 point-map.json 对照首末值、极值、单位、误差解释和筛选条件；折线重复 x 或柱图重复类别时先厘清实验单位，不能将重复误作独立系列。
 
+遇到时间或剂量序列，先找来源中的时点计划、采集记录和缺测码。若有逐组采样计划，在相应 line 面板加入 `"sampling":{"schedule":{"csv":"schedule.csv","series":"channel","x":"planned_s"},"missing_values":["ND"],"source":"实验记录第2段：ND 指未采集"}`。计划长表每行指定一个组和一个数值时点，须覆盖本条件的完整计划；默认继承面板 where，可在 schedule.where 明确其自身条件字段。完整计划外仍有实际记录时先核实，避免静默丢行。若只有记录内缺测码，仅给 missing_values 和其来源。先核对码表：若 ND 在当前资料中指低于检测限，应保留为删失观测，按工单单独标记检测限；仅当该码明确定义为未采集时才用作缺测。不能凭阈值把大的时间差判为缺测。原数据只给零散观测、没有连续性依据时选 scatter。缺测点只标在横轴下方按系列分开的轨道（sampling.label 可按稿件语言改名），不占据数值 y。真实零仍在数值轴。line-map.json 分别保存原始与计划记录号（各自表头不计、首条为 1）、原始码、断开位置和可选中的连续线段 ID；planned_absence 是计划有而原表无行，reported_missing 是原表明确记录的缺测。用母表反查数据及单位，再查看最终 PDF 的断线和轨道。绘图依据见 [Matplotlib 官方缺测示例](https://matplotlib.org/stable/gallery/lines_bars_and_markers/masked_demo.html)。
+
+
 非对称区间用 interval=["lower","upper"] 和 error_kind（如原文给出的 95% CI），上下界按**端点**读取。point-map.json 保存每个点的实际 lower、upper、字段和轴尺度。宽度不相等的置信区间不可替成对称误差。对正值跨数量级数据可用 yscale="log" 的散点或折线；任一端点非正即停止并改选不会丢失观测的编码。只在来源确实支持时使用连续连线。
 
 对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
@@ -38,3 +41,5 @@
 
 ### 从独立观测生成可复算的箱线图
 工单要求分布而非均值时用 python /skills/weekly-skill/replicates.py spec.json OUT，示意 spec 为 {"csv":"observations.csv","group":"condition","unit_id":"sample","value":"signal","ylabel":"Signal (mV)","display":"box","where":{"phase":"test"}}。箱体 Q1–Q3、中位数线、按 1.5 IQR 规则确定的上下须和每个原始点分别可编辑。须端通常是界限以内的最远观测，不能直接把 Q1−1.5 IQR / Q3+1.5 IQR 当作画出的须端。在相应栅栏内若没有观测值达到该侧箱边，Matplotlib 将须端收回到 Q1 或 Q3，此数可能由插值产生。此时相应组标签以 Q1* / Q3* 标明插值箱边，图下注释解释星号，whisker_endpoints 标 basis=interpolated_box_edge、source_records=[]，并给出用于复算四分位的原表观测、排序位置和权重。若须端等于原始值则标 observed，列出全部同值记录。不要以距离最近的观测冒充须端。示例 [1,1,1,100] 的上须与 Q3 均为 25.75，原表没有 25.75；同时展示原始点与 n。须外点用不同记号并保留记录号，不能自动删为“错误观测”。series-map.json 记录分组、筛选、四分位数、实际须端、独立单位和原表记录号（表头=1）。配对设计另行表现个体内变化，不把本工具推为配对统计分析。箱图定义来自 [Matplotlib 官方 boxplot 文档](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.boxplot.html)。
+
+修订已有数据 SVG 的一个观测及其不对称误差区间时，按 [区间原位校订](INTERVAL-EDIT.md) 准备修订前后原始数据记录、坐标标定和图元 ID，一次同步测点、上下须、端帽与显示数值。

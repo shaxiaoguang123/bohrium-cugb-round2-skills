@@ -23,11 +23,15 @@ def transform(node,field,old,new):
             match=re.fullmatch(r"url\(#([^)]+)\)",new)
             if not match or match[1] not in lookup or E.QName(lookup[match[1]]).localname!="marker":raise ValueError("marker does not resolve")
         node.set(field,new)
-protected={k:digest(lookup[k]) for k in spec.get("protected",[])};audit=[]
+protected={k:digest(lookup[k]) for k in spec.get("protected",[])};audit=[];intervals=[]
 for op in spec["edits"]:
     node=lookup[op["id"]]
     if not op["source"].strip() or not op["reason"].strip():raise ValueError("missing source/reason")
-    if "bar" in op:
+    interval_audit=None
+    if "interval" in op:
+        from interval_edit import apply_interval
+        interval_audit=apply_interval(lookup,node,op["interval"],plan.resolve().parent)
+    elif "bar" in op:
         # Linear vertical axis calibrated by two labelled ticks in this local coordinate system.
         if E.QName(node).localname!="rect":raise ValueError("bar needs rect")
         bar=op["bar"];(v0,y0),(v1,y1)=bar["ticks"];value=float(bar["value"]);base=float(bar["baseline"])
@@ -36,8 +40,21 @@ for op in spec["edits"]:
         top,bottom=sorted([pixel(value),pixel(base)])
         for field,v in [("y",top),("height",bottom-top)]:transform(node,field,op["old"][field],format(v,".10g"))
     else:transform(node,op["field"],op.get("old"),op["new"])
-    audit.append(dict(op,after=digest(node)))
+    item=dict(op,after=digest(node))
+    if interval_audit is not None:
+        item["interval_audit"]=interval_audit
+        intervals.append((op,interval_audit))
+    audit.append(item)
 changed=[k for k,h in protected.items() if digest(lookup[k])!=h]
 if changed:raise ValueError("protected group changed: "+str(changed))
+if intervals:
+    snapshot=deepcopy(doc)
+    final={e.get("id"):e for e in snapshot.xpath("//*[@id]")}
+    for op,record in intervals:
+        checked=dict(op["interval"])
+        checked["before"]=checked["after"]
+        current=apply_interval(final,final[op["id"]],checked,plan.resolve().parent)
+        if current["before"]["sha256"]!=record["after"]["sha256"] or current["readout_y"]!=record["readout_y"]:
+            raise ValueError("source or attached readout changed after interval correction")
 doc.write(str(dst),encoding="UTF-8",xml_declaration=True)
 dst.with_suffix(".edit-log.json").write_text(json.dumps(dict(source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),edits=audit,protected=protected),ensure_ascii=False,indent=2))
