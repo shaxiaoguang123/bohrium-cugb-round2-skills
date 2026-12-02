@@ -15,30 +15,9 @@
 
 线路接对也可能画错。ports.py 将每段折线与全部器件矩形相交核对，报告穿过元件内部的线段及元件名；若工单并未指定内线，调整 via 再画。对必需端口列明起点、终点、方向、材料/信号/能量类型，逐端以来源核对。仅当图面要求的穿越、回路和开放端都已给出依据或明确例外后写完成。复杂普通设备含局部放大时，标注放大区与主图同一部件 ID，并保持接口编号一致。
 
-对普通设备的**已证实**连接可设 route="orthogonal"，按出入端朝向寻找避开部件内部的正交折线，以线长和折点数量选择路线，保存实际经过的坐标。它只推算图纸上的连线路径，不能推断真实布线或新增接口；工单规定的走线仍用 via。交叉但不相连的导线需明确标跨线或无连接点。找不到可行路线时重新布局或根据实物标注。
+编辑已有装置 SVG 后，从最终文件调用 svg_proof.py 导出 PDF/PNG。含 marker、pattern、mask 或 filter 的图优先用 Inkscape；缺失时可用 Playwright 和 Chromium。对照预览检查信号箭头的端部及仪器符号是否仍可见，并用连线端点与原工单确定方向；整张图有非白像素并不能发现单个箭头消失。
 
-对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+### 同一设备在不同工况下的方向图
+先根据图纸/方法段确定装置、测量端、记录端及物理连接。给 ports.py 的 JSON 增加 operating_modes 数组，每项含 id、label（如“标定”）、source、states。states 按原连接 ID 逐条填写，例如 {"ref":{"status":"active","source":"标定段第2句","label":"1.00 V"},"sample":{"status":"inactive","source":"标定段明确隔离样品"},"log":{"status":"unknown","source":"该段未说明记录链是否工作"}}。不要用空缺自动代表断开；active/inactive/unknown 分别表示有证据的传输、已确认未激活、工况状态未报告。label 只能填写有来源的量值、单位或通道作用；必要时 label_xy 用本面板相对坐标定位。各面板共享部件与端口坐标，有活动证据的箭头使用材料/能量/信号原线型，其他两种状态按不同灰线图例表示。SVG ID 以工况 ID 和双连字符分隔，例如 calibration--ref-seg2。
 
-### 从源材料反查成品
-使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
-
-### 技术路线的阶段、交接与返工
-当输入给出实验方法阶段、依赖或里程碑，用 python /skills/weekly-skill/stages.py route.json OUT。external_inputs 为外部输入名到原文定位的映射；stages 数组每项含 id、label、source、inputs、outputs，可用 milestone=true 表示来源中真实存在的里程碑。links 必须明确是哪项工序输出交给下一步，例如 {"id":"handoff","from":"measure","to":"check","artifact":"readings","source":"方法段3"}。并行分支无依赖时会排入同列。真实返工边另设 repeat=true、condition 并给判断依据，不把返工作为首次执行所需数据的来源。检查 stage-map.json 中的交付物、反馈条件与次序；缺输入来源、错误交接名和未声明循环会停止生成。工单是原图编辑时仍走源图局部修改，保留未更动对象。
-
-### 独立重算显示在成品上的比较数值
-在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
-```json
-{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
-```
-用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
-
-含箭头 marker、pattern、mask 或 filter 时，svg_proof.py 选择 Inkscape 或 Playwright/Chromium 导出，避免基础转换器丢箭头或把网纹涂黑。浏览器导出时需将来源图片嵌入 SVG；输出记录实际渲染引擎。
-
-### 在原图中增补实物部件
-原 SVG 已有器件 symbol 和流向 marker 时，优先复用它们。python /skills/weekly-skill/extend_source.py starting.svg additions.json final.svg。layer 指向原图的实物组（不要把图例/局部放大当成实物）；counts 以符号 ID 为键，值为 {"before":1,"after":2}。add 每项给 id、symbol、原始设备位号 tag、source、box=[x,y,w,h]、tag_at=[x,y]；均使用所选组的本地坐标。links 可为新增或原有实例增补有依据的连接，记录 from、to、points、原图 marker 名、stroke 或已有 class、source。脚本只接收源图已有的符号，保存实际可编辑的 use/文字/线及 BOM 映射。放置位置和端口走线由实际工单/原图决定。把 final.bom.json 的每条实例及连接映射纳入结果，并在真实导出中查看 SVG 符号、流向和位号。图内无 symbol 时沿用 ports.py 或直接改原图；不要为了复用符号改写整张底图。
-
-设计参考：ISA5.1 委员会关于器件标识及符号体系的目标；W3C SVG 2 的 defs、symbol 与 use 机制。这里复用案例自己的符号，不宣称为特定 ISA 图纸标准认证。
-https://www.isa.org/standards-and-publications/isa-standards/isa-standards-committees/isa5-1
-https://www.w3.org/TR/SVG2/struct.html#UseElement
-
-连线的 points 以目标设备层坐标为准；起终点须分别落在 from/to 实例的图符视口边界，支持逐层 SVG transform、旋转和缩放。若图符留白使实际端口位于内部、组装件含多个符号、或坐标以百分比/CSS 给出，应从原稿确认端口，分别提供 from_port 或 to_port，例如 {"at":[80,44],"source":"原图接口 P1 测量坐标，设备层"}。脚本校验实际首末折点与声明一致，不把装饰文字或任意元素当设备。位置校正仅影响图纸表达，不改变原理连接依据。
+对同一工况下不同活动连接，ports-map.json 的 overlaps 给出通道 ID 和重合线段两端坐标。检查图面是否会把独立电缆误读成共享干线。只有原文明确给出总线，才在对应各边给同一 bus，同时在 buses={总线名:来源位置} 声明证据；不同流类型仍须核对。发现重合时保留指定布线作为原始记录，按工单人工调整示意图折点并重新导出。当前检查针对正长度的共线段；交叉点、比例与图中局部放大仍需视觉对照。
