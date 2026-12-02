@@ -16,22 +16,14 @@ python /skills/weekly-skill/patch_deck.py starting.pptx edits.json revised.pptx�
 
 核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。
 
-同一结论同时写在标题、数据表和备注时，在同一 edits.json 中列出全部授权目标。备注使用 target="notes" 并指定 paragraph/old/new/reason，无需 shape_id。需要共同成功时每条加同一 sync_group、自有 surface_id 及完整 required_surfaces（例如 ["caption","data-cell","speaker-notes"]）；缺一项、重复项或旧值不符即停止保存。根据原稿决定真实范围，不能全局盲替相同数字。对含图表工作簿的案例另用 native_data.py 刷新并做 deck_diff、真实 PDF 对照。
 
-### 从源材料反查成品
-使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
+### 单一勘误来源驱动多处原生内容
+例：实际原稿以相同数字记录历史标样和本次测量，但只应把“本次测量”在图注、表格和讲者备注中的值一同修正。先检查真实形状、段落/单元格、测量对象和 CSV 的复合键，再把以下结构交给 `python /skills/weekly-skill/patch_deck.py starting-deck.pptx plan.json revised.pptx`：
 
-### 时间、浓度、距离不等间隔
-类别折线会将 0、2 和 10 的间隔显示成等长。定量 x 应在 native_data.py 工单中使用 mode="xy"（逐点）或 "xy_line"（按 x 连线），给出 xlabel、ylabel 及 series，例如 [{"label":"传感器 A","x":"time_s","y":"signal_mV","where":{"sensor":"A"}}]。全局 where 先筛选，各系列 where 再选择自己的记录，不要求不同系列共享采样时刻。脚本生成带真实数值横轴、可编辑工作簿和 XY 点到 CSV 原始记录的映射。每个轴标题带实际单位。重复 x 的线先判定是否属于重复观测；散点允许重复 x。此模式用于空模板槽位，不覆盖已有复杂图表。
+    {"locked_pages":[1,4],"sources":{"rate":{"csv":"register.csv","match":{"sample":"steady","revision":"R2"},"field":"rate","unit_field":"unit","unit":"µm s−1","targets":["caption","note"]}},
+     "edits":[{"id":"caption","binding":"rate","page":2,"shape_id":6,"expect_name":"Result caption","paragraph":0,"old":"2.40 µm s−1","new":"{value} {unit}","reason":"记录 R2 勘误"},
+              {"id":"note","binding":"rate","page":2,"target":"notes","paragraph":0,"old":"2.40 µm s−1","new":"{value} {unit}","reason":"同一测量的讲稿同步"}]}
 
-### 独立重算显示在成品上的比较数值
-在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
-```json
-{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
-```
-用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+上例是接口说明，数值、形状 ID 与选择条件均需换成实际文件中的信息。edit 指向表格时附 cell=[行,列]（从 0 起）。若单位只在表头，使用 unit_header=[表头行,列] 并核对实际文字。sources 的 targets 是这条来源的完整目标名单；同一姓名/实体须带阶段、版本或标识等足够条件，模型不在不唯一的记录中猜选。所有受影响位置在内存中编辑，再回读后保存，遇锁定页、过期值、漏目标、单位不符都先停下定位。只改整串内有变化的字符，原有科学上标、链接、斜体应在完整串中对应；全新内容如果跨不同样式无法判断，拆为多个经核实的小编辑。与任务无关的字段、软换行保留，不能跨这些边界强行替换。changes.json 给出源文件哈希、复合键、记录号、字段、单位、旧值、新值及目标位置。无需来源绑定的普通句式编辑仍支持原来的 edits 列表。
 
-### 保留原表给出的不确定性
-新建 column 或 line 时，每个有区间的 series 可加 interval={"lower":"lo","upper":"hi","kind":"reported 95% CI"}。输入为原表的上下端点。工具按每个类别计算上下端差值，把端点和链接原工作表中心值的公式写入内嵌 Uncertainty 工作表，把可独立编辑的正负误差值引用及缓存写入原生 PowerPoint chart XML。图例系列名显式显示其误差释义；不同系列可有不同定义，还须在真实图注中说清推断对象与样本范围。在 .data-map.json 对照原记录、单位、中心值及区间。缺失区间、夹不住中心值或区间实际属于分位数等不同概念时应另选编码；不要凭均值推算置信区间。此模式额外需要 openpyxl 3.x，仅在真实工单需要误差线时使用。
-
-格式依据：Microsoft Open XML SDK [ErrorBars](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.errorbars?view=openxml-3.0.1) 和 [Minus](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.minus?view=openxml-3.0.1)。
+图表本身也有误时，先按 [原生图表的键控勘误](CHART-EDITS.md) 修正 CSV 指定的类别/系列与内嵌数据单元格，然后以上一步稿件作为输入同步真实图注与备注。保留两次映射及起始稿，在 /app/work 中制作，全部验收通过才将最终稿写入 /app/output。科学单位与数量级应回看 PDF 和原生 run 的 baseline；不能以普通字符“−1”仍出现就判定上标正确。

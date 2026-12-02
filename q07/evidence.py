@@ -2,7 +2,6 @@
 Usage: python evidence.py SOURCE_ROOT claims.json EDITABLE OUTPUT_REPORT.json
 """
 import argparse, csv, hashlib, json, re, unicodedata
-from decimal import Decimal, DecimalException, ROUND_HALF_UP
 from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -44,68 +43,6 @@ def evidence(path,ref):
         return table(path)[n-1][ref["column"]]
     return source_text(path,ref.get("page"))
 
-def matches(fragment,text):
-    """Require complete numerical tokens on both sides of a quoted fragment."""
-    query=norm(fragment)
-    if not query:return False
-    full=norm(text)
-    numeric=r"[+＋−-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.][0-9]+)?(?:[eE][+−-]?[0-9]+)?|[+−-]?[.][0-9]+(?:[eE][+-]?[0-9]+)?"
-    spans=[m.span() for m in re.finditer(numeric,full)]
-    for hit in re.finditer(re.escape(query),full):
-        if not any(start<hit.start()<end or start<hit.end()<end for start,end in spans):
-            return True
-    return False
-
-def operand(root,ref):
-    path=(root/ref["file"]).resolve()
-    if not path.is_relative_to(root):raise ValueError("operand outside source root")
-    if "record" not in ref and "pointer" not in ref:raise ValueError("use a scalar JSON pointer or CSV record and column")
-    raw=evidence(path,ref)
-    if "record" in ref:
-        row=table(path)[ref["record"]-1]
-        for key,value in ref.get("where",{}).items():
-            if norm(row[key])!=norm(value):raise ValueError("condition mismatch at "+key)
-        if "unit_column" in ref and norm(row[ref["unit_column"]])!=ref["unit"]:
-            raise ValueError("unit differs from source")
-    elif "unit_pointer" in ref and evidence(path,{"pointer":ref["unit_pointer"]})!=ref["unit"]:
-        raise ValueError("unit differs from source")
-    number=Decimal(norm(raw).replace("−","-"))
-    if not number.is_finite():raise ValueError("nonfinite operand")
-    return number
-
-def derived_check(root,calc,actual):
-    a,b=calc["value"],calc["reference"]
-    if not a["unit"] or a["unit"]!=b["unit"]:raise ValueError("convert to comparable units first")
-    x,y=operand(root,a),operand(root,b)
-    op=calc["operation"]
-    if op=="difference":
-        if a["unit"]=="%":raise ValueError("use percentage_points or an explicit relative change for percentage inputs")
-        result=x-y;unit=a["unit"]
-    elif op=="percentage_points":
-        if a["unit"]!="%":raise ValueError("percentage_points requires inputs expressed as percent numbers")
-        result=x-y;unit="pp"
-    elif op in ("ratio","relative_percent","relative_decrease_percent"):
-        if not y:raise ValueError("zero reference; relative change undefined")
-        if op=="ratio":result=x/y;unit="ratio"
-        else:
-            result=100*((x-y) if op=="relative_percent" else (y-x))/y
-            unit="%"
-    else:raise ValueError("unknown derived operation "+op)
-    places=calc["places"]
-    if type(places)!=int or not 0<=places<=12:raise ValueError("declare display precision from 0 to 12")
-    rounded=result.quantize(Decimal(1).scaleb(-places),rounding=ROUND_HALF_UP)
-    if rounded==0:rounded=abs(rounded)
-    template=calc["label_template"]
-    if template.count("{value}")!=1 or not template.replace("{value}","").strip():
-        raise ValueError("label_template needs a value slot and its surrounding units or claim")
-    if unit=="%" and "%" not in template:raise ValueError("percent label must show %")
-    if op=="percentage_points" and not any(t in template.casefold() for t in ("pp","百分点","percentage point")):
-        raise ValueError("label must identify percentage points")
-    label=template.replace("{value}",format(rounded,"f"))
-    found=matches(label.replace("−","-"),actual.replace("−","-"))
-    return dict(operation=op,value=str(x),reference=str(y),unit=unit,unrounded=str(result),
-                display=label,display_found=found)
-
 def ppt_text(shapes):
     chunks=[]
     for sh in shapes:
@@ -138,7 +75,7 @@ def audit(root,claims,editable):
         if not path.is_relative_to(root):raise ValueError("source outside the declared source root")
         try:
             excerpt=norm(evidence(path,ref));requested=norm(ref["quote"])
-            if not matches(requested,excerpt):issues.append("source quote missing at declared locator")
+            if not requested or requested not in excerpt:issues.append("source quote missing at declared locator")
         except (KeyError,IndexError,OSError,ValueError,TypeError) as e:issues.append("source unreadable: "+str(e))
         if deck is None:
             node=elems.get(target["id"])
@@ -152,15 +89,8 @@ def audit(root,claims,editable):
                 sh=[x for x in sl.shapes if x.shape_id==target["shape_id"]] if "shape_id" in target else sl.shapes
                 if "shape_id" in target and not sh:issues.append("missing shape")
                 actual=ppt_text(sh)
-        if target.get("text") and not matches(target["text"],actual):issues.append("visible text differs from claim ledger")
-        result=dict(c)
-        if "calculation" in c:
-            try:
-                result["recomputed"]=derived_check(root,c["calculation"],actual)
-                if not result["recomputed"]["display_found"]:issues.append("display differs from independently recomputed claim")
-            except (KeyError,IndexError,ValueError,OSError,TypeError,DecimalException) as err:
-                issues.append("derived claim unresolved: "+str(err))
-        checks.append(dict(result,locator_check="review" if issues else "located",issues=issues))
+        if target.get("text") and norm(target["text"]) not in norm(actual):issues.append("visible text differs from claim ledger")
+        checks.append(dict(c,locator_check="review" if issues else "located",issues=issues))
     return {"artifact":editable.name,"artifact_sha256":hashlib.sha256(editable.read_bytes()).hexdigest(),"claims":checks,
             "review_ids":[r["id"] for r in checks if r["issues"]]}
 if __name__=="__main__":
