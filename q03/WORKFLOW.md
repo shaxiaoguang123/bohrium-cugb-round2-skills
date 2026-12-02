@@ -43,3 +43,15 @@
 生成模式的无色阅读约定：明确物理结合 binding 为无向实线，统计关联、共同变化或共定位标 association 为无向点线；间接结合用虚线，间接关联用点划线。正文及自动图例复用同一线型和端点定义；一般抑制使用垂直单 T 杠。evidence_level 可标 observed/inferred/unknown，condition 记录材料的成立条件，均显示在边旁并保留在源映射。indirect 描述作用链的直接性，与是否属于推断分开记录。原文仅观测到相关性就保留 association，即使证据充分也不提升为物理结合；这些线型是本图的局部约定，不能覆盖工单给定的图例。
 
 区室内节点在材料里的列举顺序可能与通路方向相反。新绘通路可设 `layout_order: "flow"`，工具在同一区室或同一界面带内按有向关系由上到下排版，同层按输入顺序；结合、共变关系不提供上下游约束。材料明确指出的反馈边标 `feedback: true`，保留调控端点并从侧面回连。未区分主线的有向环会提示核对来源，已有指定版式可继续使用 `input`。区室顺序仍由来源决定。
+
+### 逐条绑定原始证据
+输入同时有原文或关系表时，设 `source_root` 为真实输入目录，并为每条边填 `source_ref`。CSV 的 record 从表头后的第一条记录算 1；JSON 用 pointer；PDF 用物理页号 page。file 为相对于原始输入目录的文件，quote 为该页、单元格或字段里的原文。给定显式关系表时，可用 bind 把图上的起点、终点、关系、条件连到原表的列。示例：`{"file":"observations.csv","record":1,"column":"finding","quote":"coincided in daylight","bind":{"from":"entity_a","to":"entity_b","type":"relation","condition":"condition"}}`。不同编码体系先在制图说明中核对命名依据；核验成功后每条边在 mechanism-map.json 内保留定位与源文件指纹。发现暗处记录被画为光照条件、相关性被改为激活时，返回所涉边 ID 并复核原材料。逐字匹配后仍要判断实际观测是否支持该关系、方向和因果强度。
+
+若原图例混有区室、测量色标与调控关系，在 `legend.rows` 中给出每个关系的现有符号、文字、原状态和物理端点，修改会保留其余行的位置、样式与内容。例如，抑制关系一行可写为 `"inhibition":{"glyph_id":"key-arc","text_id":"key-label","old_text":"Observed activation","old_marker":"url(#stim)","end":"end"}`。实际 ID、文字和 marker 从源 SVG 读取。把未修改的关键组（如校准图例）列入 protected 并从最终图回读。
+
+### 密集通路：在图面保留线路，在同页保留证据
+含五条以上关系且无指定 bend/label_xy 时，compartments.py 自动尝试避开实际渲染的实体框。也可设 edge_layout="clear"；外观须严格取自已给图时用 "original" 或直接编辑原 SVG，勿为避让改动来源中的科学拓扑。在单页中按来源摆放区室和跨界实体，以直线或沿空白区的折线连接原有端点，分支/反馈仅改变几何路径。每条边标 E01 等可编辑编号，右侧同号证据栏给出实体、关系、来源、观察/推断状态及实验条件；source 很长时可给 source_display 提供真实简短定位，完整出处保存在机制映射。颜色不是唯一识别依据。对低分辨率或打印件应放大核对局部端点与证据号码。
+
+检查 mechanism-map.json 的 figure_badge、drawn_route 及 route-review.json 的 issues，再打开实际图稿逐条跟读。遇行不通的密集图会保存实物并提示人工复核；可调整阅读顺序、拆分来源支持的独立条件面板、或提供经核验的手工版面。确定 transport 时两端必须是同一实际载体在不同位置的记录，不能看到两个不同实体分别位于两区室就画成转运。使用 source_root 时须为两个位置都提供有来源依据的相同 entity_id，并对照原文确认迁移证据。
+
+原包 134214 的 modulation.py 对弧的修复会清空指定 legend；合成复现中未涉及的区室边界图例从 1 项变为 0。新版 legend.rows 在原图原位更新指定弧的图例形状端点和实际文字，例如 {"id":"key","labels":{"inhibition":"Negative modulation"},"rows":{"inhibition":{"glyph_id":"key-arc","text_id":"key-label","old_text":"Former cue","old_marker":"url(#original)","end":"end"}}}。end 默认 end；old_marker 为源码中的属性或行内样式值。图例含其他条目且无法确定作用范围时要求提供 rows，拒绝写出疑似成功的图。空、独立说明文字或可识别的简单纯调控图例仍支持原调用。check_legend.py 同时检查未改子组规范化 XML、源弧与图例 marker 一致、原路径保留、失效旧文案/未指定的混合图例均拒绝；原版正向流程通过。此为合成证据，不是官方评分归因。
