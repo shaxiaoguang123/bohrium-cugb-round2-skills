@@ -16,22 +16,27 @@
 
 核对原稿/模板的实际改动：python /skills/weekly-skill/deck_diff.py input.pptx final.pptx changes.json --locked 1 3（只填真实锁定页；新建稿不设锁）。输出逐页 shape ID、几何、前后文字/表格、原生图表 XML 与工作簿内容指纹、图片、版式和备注差异。按索引比较；有重排或迁移须另做旧页到新页语义映射。先读差异再撰写实际修改理由，配合 deck_proof.py 的真实渲染轮廓逐项核实。单纯对比 slide XML 无法发现单独保存在工作簿里的变化。
 
-迁移正文/表格时继承目标字号与字体，同时保留 run 级上下标、斜体、粗体、删除线、显式软换行与普通外部超链接，并据目标包重新绑定关系。原生图像按已有显示比例和四边 crop 迁移，避免把被裁掉的论文图注重新露出或误裁刻度。源稿的相对跳页动作、动态域和旋转图片应按页映射单独处理，不能悄悄降级为普通文本。回读成品，逐项检查负指数、化学计量下标和所有特殊单位。
+迁移正文/表格时继承目标字号与字体，同时保留 run 级上下标、斜体、粗体、删除线、显式软换行与普通外部超链接，并据目标包重新绑定关系。原生图像按已有显示比例和四边 crop 迁移，避免把被裁掉的论文图注重新露出或误裁刻度。源稿的内部跳页链接、动态域和旋转图片应按页映射单独处理，不能悄悄降级为普通文本。回读成品，逐项检查负指数、化学计量下标和所有特殊单位。
 
 ### 从源材料反查成品
 使用 python /skills/weekly-skill/evidence.py /input claims.json EDITABLE checked.json。每条含 id、source={file,quote,定位} 与 target。来源 JSON 用 pointer（如 /results/0/value），CSV 用 record（表头后第一条为 1）和 column，PDF 用实际物理 page。SVG 的 target 给实际元素 id，PPTX 给从 1 起的 page 和可选 shape_id；可加 text 核对实际可见短语。数字片段匹配要求完整数值，不能把 4 从 40、−4、4.09 或 1e4 中截出当成证据。不同合法单位与舍入须在映射另写原值、变换与显示值。核对 review_ids 后，再判断证据能否支持主张；不要用逐字匹配代替科学判断。
 
-### 保留正文与备份页导航
-源稿中的图形按钮或文字 run 可链接到同一演示稿的具体页。transfer.py 使用源幻灯片部件到目标页的真实对应关系，完成所有页迁移后再逐条重建关系，因而可处理前向引用、保留模板封面以及工单指定的新页序。实际跳转目的地逐条写入 mapping.json。若被引用页遭省略或在目标中复制多次，工具拒绝保存不确定的跳转；由作者明确应保留哪一目标后再拆分处理。相对“下页”、自定义放映、悬停和动态动作单独复核。PDF 预览不能证明放映按钮正确，须回读原生 PPTX 的跳转关系。
 
-### 独立重算显示在成品上的比较数值
-在 evidence.py 的一条 claim 中可另加 calculation。例：observed 行 15 mV，reference 行 12 mV，相对变化为 (15−12)/12=25%，不是以 15 为分母的 20%。每个操作数都必须定位到真实的标量，并指明原单位。对长表以 where 核验行的条件；若原表有单位列，加 unit_column。JSON 可用 pointer 与 unit_pointer。示意：
-```json
-{"operation":"relative_percent","value":{"file":"signal.csv","record":2,"column":"response","where":{"group":"observed"},"unit":"mV","unit_column":"unit"},"reference":{"file":"signal.csv","record":1,"column":"response","where":{"group":"reference"},"unit":"mV","unit_column":"unit"},"places":1,"label_template":"Signal change: {value}%"}
-```
-用 target.id 或 target.page + target.shape_id 锁定真正承载这句话的对象。脚本从源值按十进制重算、按指定小数位四舍五入，然后核对该对象的实际文字。operation 可选 difference（目标减参照）、ratio、relative_percent、relative_decrease_percent（以参照为分母的降幅）或 percentage_points（两率均以百分数输入）。依照来源指定分母、单位、成对条件与舍入规则；转换单位时另存换算依据。目标文字和操作数不匹配、参照为零或单位不一致时，review_ids 会给出需复核的论断。该核查不替代统计显著性和因果解释。
+### 双母版、整册原型页及长文本处理
+先用 `python /skills/weekly-skill/slides.py target-template.pptx` 列出 masters、各自的布局/槽位及所有样例页和 shape id。索引均从 0 起，页号从 1 起。按实际输入构建 `transfer.py` 的映射，例如：
 
-### 迁移可编辑方法路线图和示意图
-对由多个原生形状、文本框、连接器、内嵌图片或子组组成的科研组图，将最外组的 shape ID 映射到一个目标 slot。transfer.py 将整个组按可用宽高等比居中，保留其内部坐标、层叠顺序、箭头、标签和图片裁剪，给所有内部对象分配目标页唯一 ID，并将组内连接器端点重绑。mapping.json 可按 source_to_target_ids 追查每个对象。先检查源图的全组边界；外部对象上的箭头、链接、内嵌图表或 SmartArt 跨部件关系要拆开明确映射。渲染后按原图逐端核对箭头方向、图例及标签，必要时增大目标槽或换真实布局。源图内部显式样式保留；依赖主题的颜色随目标模板解析，语义色需回读检查。
+    {"total":4,"full_source_coverage":true,"pages":[
+      {"source_page":4,"master":1,"layout":0,"expected_layout":"Lab evidence",
+       "prototype":{"page":4,"expected_title":"Prototype 4"},
+       "map":[{"shape":2,"slot":0,"expected_text":"Prototype 4"},
+              {"shape":3,"slot":1,"expected_text":"Replace content",
+               "fit":{"min_pt":18,"keep":["0.83 µm","pilot only"],
+                      "alternatives":[{"text":"Within-session variation: 0.83 µm; pilot only.",
+                                       "source":"原材料中具体章节或图号",
+                                       "reason":"保留实测指标与范围，操作细节移入备注。"}]}}]}]}
 
-实现依据：Microsoft Open XML SDK [TransformGroup](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.transformgroup?view=openxml-3.0.1)。
+上例仅展示一行，整册需按实际材料填写全部源页与必需对象。prototype.page 是真实模板中的现有页号，映射后保持该页的本页对象、位置、前后遮挡顺序与原母版；原位替换的文本容器支持 slot 或 target_shape+expected_name，二者选一。expected_text 用于防止覆盖已改变的模板内容。确认模板自带的固定页应保留；未使用原型页也计入 total，资料不足须申明。不能同时使用 remove_examples 与 prototype。新建页同样支持 master 与 expected_layout。用 template_audit.py 核对每个目标 master、layout、theme，检查“示例页自己的装饰”还要比对原型页对象。
+
+fit 仅适用于文本映射。min_pt 取工单字号下限；对不允许改写的字段提供空 alternatives。每个备选的 source 与 reason 均需由实际材料支持，不能虚构；在 keep 逐项写上单位、比较对象、条件、否定和模态。工具保守要求所有原文数值标记都保留，不能通过删数字通过布局检查。源文含上下标、字段或链接时不自动改写。原文可直接容纳时按原文渲染；否则在模板槽位原位置试用备选，字号与母版继承保持。检查完成时直接获得经实际渲染的同名 PDF、.mapping.json 和 .fit.json，可打开各页 PNG 继续检查。尺寸以实际 PDF 页与 PPTX 页大小换算，检查仅证明可抽取字形在目标区域且字号满足下限，遮挡、语义正确性、旋转文字和异常字体仍须看真实页图。缺少正确字体、LibreOffice 或 PyMuPDF 时如实标明。
+
+实现依据：python-pptx [Presentation.slide_layouts 与 slide_masters](https://python-pptx.readthedocs.io/en/latest/api/presentation.html#pptx.presentation.Presentation.slide_layouts)；PyMuPDF [按字符定位与字号读取](https://pymupdf.readthedocs.io/en/latest/app1.html#rawdict-or-rawjson)。

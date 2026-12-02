@@ -5,7 +5,7 @@ from pptx import Presentation
 p=argparse.ArgumentParser();p.add_argument("input",type=Path);p.add_argument("plan",type=Path,nargs="?");p.add_argument("out",type=Path,nargs="?");a=p.parse_args()
 prs=Presentation(a.input)
 if not a.plan:
-    print(json.dumps({"layouts":[{"index":i,"name":l.name,"slots":[[s.placeholder_format.idx,s.name] for s in l.placeholders]} for i,l in enumerate(prs.slide_layouts)],"slides":[{"page":n,"layout":s.slide_layout.name,"shapes":[[x.shape_id,x.name,x.text if x.has_text_frame else ""] for x in s.shapes]} for n,s in enumerate(prs.slides,1)]},ensure_ascii=False));raise SystemExit
+    print(json.dumps({"masters":[{"index":j,"layouts":[{"index":i,"name":l.name,"slots":[[ph.placeholder_format.idx,ph.name] for ph in l.placeholders]} for i,l in enumerate(m.slide_layouts)]} for j,m in enumerate(prs.slide_masters)],"layouts":[{"index":i,"name":l.name,"slots":[[s.placeholder_format.idx,s.name] for s in l.placeholders]} for i,l in enumerate(prs.slide_layouts)],"slides":[{"page":n,"layout":s.slide_layout.name,"shapes":[[x.shape_id,x.name,x.text if x.has_text_frame else ""] for x in s.shapes]} for n,s in enumerate(prs.slides,1)]},ensure_ascii=False));raise SystemExit
 plan=json.loads(a.plan.read_text())
 for change in plan.get("edits",[]):
     page=change["page"]

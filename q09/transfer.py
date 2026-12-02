@@ -7,26 +7,20 @@ from pptx.oxml.ns import qn
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.chart.data import CategoryChartData
-from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 
-pending_links=[]
-def copy_link(link,source_part,target_parent,target_part):
-    rid=link.get(qn("r:id"))
-    if not rid:raise ValueError("relative slide actions require explicit reconciliation")
-    rel=source_part.rels[rid];action=link.get("action")
-    copied=deepcopy(link);target_parent.append(copied)
-    if not action and rel.is_external and rel.reltype==RT.HYPERLINK:
-        copied.set(qn("r:id"),target_part.relate_to(rel.target_ref,RT.HYPERLINK,is_external=True))
-    elif action=="ppaction://hlinksldjump" and rel.reltype==RT.SLIDE and not rel.is_external:
-        # Destination pages can occur later in the plan, or in a different order.
-        pending_links.append((copied,target_part,rel.target_part.partname))
-    else:raise ValueError("unsupported action/link; specify a manual mapping")
-
-def copy_scientific_text(source,target):
+def copy_scientific_text(source,target,keep_prototype_style=False):
     """Keep scientific inline semantics while inheriting the destination typography."""
+    prototype=target.paragraphs[0]
+    para_style=deepcopy(prototype._p.pPr) if keep_prototype_style else None
+    run_style=deepcopy(prototype.runs[0]._r.rPr) if keep_prototype_style and prototype.runs else None
+    if run_style is not None:
+        for link in run_style.xpath(".//a:hlinkClick | .//a:hlinkMouseOver"):run_style.remove(link)
     target.clear()
     for i,para in enumerate(source.paragraphs):
         dest=target.paragraphs[0] if i==0 else target.add_paragraph()
+        if para_style is not None:
+            if dest._p.pPr is not None:dest._p.remove(dest._p.pPr)
+            dest._p.insert(0,deepcopy(para_style))
         dest.level=para.level
         for child in para._p:
             if child.tag==qn("a:br"):
@@ -34,6 +28,7 @@ def copy_scientific_text(source,target):
             if child.tag in (qn("a:pPr"),qn("a:endParaRPr")):continue
             if child.tag!=qn("a:r"):raise ValueError("source has a field or inline object; reconcile explicitly")
             run=dest.add_run();run.text=child.findtext(qn("a:t")) or ""
+            if run_style is not None:run._r.insert(0,deepcopy(run_style))
             prop=child.find(qn("a:rPr"))
             if prop is None:continue
             newprop=run._r.get_or_add_rPr()
@@ -41,73 +36,67 @@ def copy_scientific_text(source,target):
                 if prop.get(k) is not None:newprop.set(k,prop.get(k))
             for lk in prop:
                 if lk.tag==qn("a:hlinkClick"):
-                    copy_link(lk,source.part,newprop,target.part)
+                    rid=lk.get(qn("r:id"))
+                    if not rid or lk.get("action"):raise ValueError("action or slide links require an explicit remap")
+                    rel=source.part.rels[rid]
+                    if not rel.is_external:raise ValueError("internal hyperlink requires page mapping")
+                    run.hyperlink.address=rel.target_ref
                 if lk.tag==qn("a:hlinkMouseOver"):raise ValueError("hover link requires explicit mapping")
-
-def fit_group(shape, slide, bounds):
-    """Keep group-local coordinates, child editing and connector anchors together."""
-    if shape.rotation or min(shape.width,shape.height)<=0:
-        raise ValueError("rotate or repair the outer group before mapping")
-    el=deepcopy(shape._element)
-    if el.xpath(".//p:graphicFrame | .//p:oleObj | .//p:contentPart | .//p:ph"):
-        raise ValueError("group contains a graphic frame, placeholder or external content; map those parts explicitly")
-    ids=[int(n.get("id")) for n in slide.shapes._spTree.xpath(".//p:cNvPr")]
-    next_id=max(ids,default=0)+1
-    id_map={}
-    for n in el.xpath(".//p:cNvPr"):
-        old_id=n.get("id")
-        if old_id in id_map:raise ValueError("duplicate shape ID in source group")
-        id_map[old_id]=str(next_id);n.set("id",str(next_id));next_id+=1
-    for n in el.xpath(".//a:stCxn | .//a:endCxn"):
-        if n.get("id") not in id_map:raise ValueError("connector crosses group boundary; explicitly map linked objects")
-        n.set("id",id_map[n.get("id")])
-    for n in el.iter():
-        for attribute,rid in list(n.attrib.items()):
-            if not attribute.startswith("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"):continue
-            if n.tag!=qn("a:blip") or attribute!=qn("r:embed"):raise ValueError("unsupported relationship inside group; map explicitly")
-            rel=shape.part.rels[rid]
-            if rel.is_external or rel.reltype!=RT.IMAGE:raise ValueError("group image is externally linked")
-            _,new_id=slide.part.get_or_add_image_part(io.BytesIO(rel.target_part.blob))
-            n.set(attribute,new_id)
-    # Keep child offset/extent, nested transforms, rotation and z-order verbatim.
-    x,y,w,h=bounds;scale=min(w/shape.width,h/shape.height)
-    pw,ph=round(shape.width*scale),round(shape.height*scale)
-    xf=el.grpSpPr.xfrm
-    xf.off.x=x+(w-pw)//2;xf.off.y=y+(h-ph)//2;xf.ext.cx=pw;xf.ext.cy=ph
-    slide.shapes._spTree.insert_element_before(el,"p:extLst")
-    return id_map
 
 src,template,plan,out=map(Path,sys.argv[1:])
 if out.resolve() in {src.resolve(),template.resolve()}:raise ValueError("keep both inputs")
 old,new=Presentation(src),Presentation(template)
-s=json.loads(plan.read_text());audit=[]
+s=json.loads(plan.read_text());audit=[];fit_jobs=[]
+samples=list(new.slides);used_samples=set()
+if "remove_examples" in s and any("prototype" in r for r in s["pages"]):raise ValueError("cannot remove selected prototype pages")
+if s.get("full_source_coverage"):
+    covered={r["source_page"] for r in s["pages"]}
+    if covered!=set(range(1,len(old.slides)+1)):raise ValueError("whole-deck plan omits a source page")
 # Only remove sample slides when explicitly named by their exact current titles.
 if "remove_examples" in s:
     titles=[sl.shapes.title.text if sl.shapes.title else "" for sl in new.slides]
     if s["remove_examples"]!=titles:raise ValueError("template sample inventory differs")
     for entry in list(new.slides._sldIdLst):
         new.part.drop_rel(entry.rId);new.slides._sldIdLst.remove(entry)
-destinations={}
 for row in s["pages"]:
     num=row["source_page"];layout=row["layout"]
-    if not 1<=num<=len(old.slides) or not 0<=layout<len(new.slide_layouts):raise ValueError("invalid source page/layout")
-    origin=old.slides[num-1];dest=new.slides.add_slide(new.slide_layouts[layout])
-    destinations.setdefault(origin.part.partname,[]).append(dest)
-    shapes={sh.shape_id:sh for sh in origin.shapes}
+    master=row.get("master",0)
+    if not 1<=num<=len(old.slides) or not 0<=master<len(new.slide_masters):raise ValueError("invalid source page/master")
+    layouts=new.slide_masters[master].slide_layouts
+    if not 0<=layout<len(layouts):raise ValueError("invalid layout index in the selected master")
+    selected=layouts[layout]
+    if row.get("expected_layout",selected.name)!=selected.name:raise ValueError("layout name does not match template")
+    prototype=row.get("prototype");origin=old.slides[num-1]
+    if prototype is None:
+        dest=new.slides.add_slide(selected);page_number=len(new.slides)
+    else:
+        page_number=prototype["page"]
+        if not 1<=page_number<=len(samples) or page_number in used_samples:raise ValueError("invalid or reused prototype page")
+        dest=samples[page_number-1];used_samples.add(page_number)
+        if dest.slide_layout.part!=selected.part:raise ValueError("prototype uses a different layout/master")
+        title=dest.shapes.title.text if dest.shapes.title else ""
+        if prototype["expected_title"]!=title:raise ValueError("prototype title changed")
+    shapes={sh.shape_id:sh for sh in origin.shapes};dest_shapes={sh.shape_id:sh for sh in dest.shapes}
     omitted={int(k):v for k,v in row.get("omit",{}).items()}
-    mapped=[m["shape"] for m in row["map"]];slots=[m["slot"] for m in row["map"]]
-    if len(set(mapped))!=len(mapped) or len(set(slots))!=len(slots) or set(mapped)&set(omitted) or any(not v for v in omitted.values()):raise ValueError("overlapping mappings or unexplained omissions")
-    if set(mapped)|set(omitted)!=set(shapes):raise ValueError("every source shape needs a mapping or omission reason")
+    mapped=[m["shape"] for m in row["map"]];targets=[]
     for m in row["map"]:
-        sh=shapes[m["shape"]];ph=dest.placeholders[m["slot"]]
+        if "target_shape" in m:
+            if prototype is None or "slot" in m:raise ValueError("use a named prototype shape or a layout slot")
+            ph=dest_shapes[m["target_shape"]]
+            if ph.name!=m.get("expected_name"):raise ValueError("prototype target name changed")
+        else:ph=dest.placeholders[m["slot"]]
+        if prototype is not None:
+            if not ph.has_text_frame:raise ValueError("select a prototype text container, not an existing graphic")
+            if m.get("expected_text")!=ph.text:raise ValueError("prototype text changed; verify the target before replacing it")
+        targets.append(ph)
+    if len(set(mapped))!=len(mapped) or len({p.shape_id for p in targets})!=len(targets) or set(mapped)&set(omitted) or any(not v for v in omitted.values()):raise ValueError("overlapping mappings or unexplained omissions")
+    if set(mapped)|set(omitted)!=set(shapes):raise ValueError("every source shape needs a mapping or omission reason")
+    protected={k:sh._element.xml for k,sh in dest_shapes.items() if k not in {p.shape_id for p in targets}}
+    for m,ph in zip(row["map"],targets):
+        sh=shapes[m["shape"]]
+        if "fit" in m and not (sh.has_text_frame and ph.has_text_frame):raise ValueError("text fit requires source and destination text")
         l,t,w,h=ph.left,ph.top,ph.width,ph.height
-        if sh.shape_type==MSO_SHAPE_TYPE.GROUP:
-            # A top-level click is copied by the common link handler after placement.
-            if sh._element.xpath("./p:nvGrpSpPr/p:cNvPr/a:hlinkClick"):
-                raise ValueError("group click action needs separate mapping")
-            child_ids=fit_group(sh,dest,(l,t,w,h))
-            kind="editable group"
-        elif sh.has_table:
+        if sh.has_table:
             tab=sh.table;nr,nc=len(tab.rows),len(tab.columns)
             target=dest.shapes.add_table(nr,nc,l,t,w,h).table
             for j,col in enumerate(tab.columns):target.columns[j].width=round(w*col.width/sum(c.width for c in tab.columns))
@@ -140,26 +129,29 @@ for row in s["pages"]:
             pic.crop_left,pic.crop_top,pic.crop_right,pic.crop_bottom=sh.crop_left,sh.crop_top,sh.crop_right,sh.crop_bottom
             kind="picture"
         elif sh.has_text_frame and ph.has_text_frame:
-            copy_scientific_text(sh.text_frame,ph.text_frame)
+            copy_scientific_text(sh.text_frame,ph.text_frame,prototype is not None)
             kind="theme text"
         else:raise ValueError("unsupported source object: "+sh.name)
-        target_shape=ph if kind=="theme text" else dest.shapes[-1]
-        old_click=sh._element.xpath("./*/p:cNvPr/a:hlinkClick")
-        if sh._element.xpath("./*/p:cNvPr/a:hlinkMouseOver"):raise ValueError("hover action needs explicit remap")
-        if old_click:
-            target_parent=target_shape._element.xpath("./*/p:cNvPr")[0]
-            if target_parent.find(qn("a:hlinkClick")) is not None:raise ValueError("target template control already has an action")
-            copy_link(old_click[0],origin.part,target_parent,dest.part)
-        if kind!="theme text":ph._element.getparent().remove(ph._element)
-        audit.append(dict(source_page=num,target_page=len(new.slides),shape=sh.shape_id,slot=m["slot"],layout=dest.slide_layout.name,kind=kind))
-        if kind=="editable group":audit[-1]["source_to_target_ids"]=child_ids
-    if origin.has_notes_slide:dest.notes_slide.notes_text_frame.text=origin.notes_slide.notes_text_frame.text
+        if kind!="theme text":
+            graphic=dest.shapes[-1];ph._element.addprevious(graphic._element)
+            graphic._element.xpath("./*/p:cNvPr")[0].set("id",str(ph.shape_id))
+            ph._element.getparent().remove(ph._element)
+        elif "fit" in m:
+            fit_jobs.append(dict(page=page_number,shape=ph,policy=m["fit"]))
+        audit.append(dict(source_page=num,target_page=page_number,master=master,shape=sh.shape_id,target_id=ph.shape_id,slot=m.get("slot"),layout=dest.slide_layout.name,kind=kind))
+    if prototype is not None:
+        after={sh.shape_id:sh._element.xml for sh in dest.shapes}
+        if any(after.get(k)!=xml for k,xml in protected.items()):raise ValueError("unmapped prototype object changed")
+        audit.append(dict(prototype_page=page_number,preserved_shapes=sorted(protected)))
+    if origin.has_notes_slide and origin.notes_slide.notes_text_frame is not None:
+        notes=dest.notes_slide.notes_text_frame
+        if notes is None:raise ValueError("target template has no editable notes body")
+        notes.text=origin.notes_slide.notes_text_frame.text
     if omitted:audit.append(dict(source_page=num,omitted=omitted))
 if len(new.slides)!=s["total"]:raise ValueError("target count differs from workorder")
-for link,part,old_target in pending_links:
-    targets=destinations.get(old_target,[])
-    if len(targets)!=1:
-        raise ValueError("internal link target omitted or ambiguous: "+str(old_target))
-    link.set(qn("r:id"),part.relate_to(targets[0].part,RT.SLIDE))
-    audit.append(dict(kind="internal slide jump",source_target=str(old_target),new_target=str(targets[0].part.partname)))
-new.save(out);out.with_suffix(".mapping.json").write_text(json.dumps(audit,ensure_ascii=False,indent=2))
+if fit_jobs:
+    from text_fit import fit_and_render
+    fitted=fit_and_render(new,fit_jobs,out)
+    out.with_suffix(".fit.json").write_text(json.dumps(fitted,ensure_ascii=False,indent=2))
+else:new.save(out)
+out.with_suffix(".mapping.json").write_text(json.dumps(audit,ensure_ascii=False,indent=2))
