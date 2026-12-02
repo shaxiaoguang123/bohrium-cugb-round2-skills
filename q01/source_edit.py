@@ -37,7 +37,11 @@ for op in spec["edits"]:
         for field,v in [("y",top),("height",bottom-top)]:transform(node,field,op["old"][field],format(v,".10g"))
     else:transform(node,op["field"],op.get("old"),op["new"])
     audit.append(dict(op,after=digest(node)))
+attachments=[]
+if spec.get("attachments"):
+    from reattach import repair
+    attachments=repair(src,doc,lookup,spec["attachments"])
 changed=[k for k,h in protected.items() if digest(lookup[k])!=h]
 if changed:raise ValueError("protected group changed: "+str(changed))
 doc.write(str(dst),encoding="UTF-8",xml_declaration=True)
-dst.with_suffix(".edit-log.json").write_text(json.dumps(dict(source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),edits=audit,protected=protected),ensure_ascii=False,indent=2))
+dst.with_suffix(".edit-log.json").write_text(json.dumps(dict(source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),edits=audit,attachments=attachments,protected=protected),ensure_ascii=False,indent=2))
