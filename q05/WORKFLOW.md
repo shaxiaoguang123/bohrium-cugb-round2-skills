@@ -40,3 +40,15 @@ https://www.elsevier.com/researcher/author/tools-and-resources/graphical-abstrac
 
 若源显微/测量图像有真实原始横向校准，且需要重绘比例尺，在 source_panel 中填 scale_bar={"length":10,"calibration":{"length":20,"pixel_distance":100,"unit":"µm","source":"原始标定记录位置"},"position":"lower-right","color":"white"}。程序依据原生图像像素坐标计算尺长，再叠到裁剪后的图上，线与文字为独立可编辑的 SVG 元素。只在原图与标定具有同一成像像素比例时使用；已带正确比例尺时保留，不重复叠加；未知标定不能靠 DPI、PDF 像素或缩放倍率猜造。检查图内颜色对比以及尺位置是否遮挡关键对象。
 聚焦布局设置 thumbnail_px 后，按实际发刊尺寸和等比缩略图计算字号：正文至少 thumbnail_body_px（默认 10px），比例尺至少 thumbnail_scale_px（默认 9px）。body_pt 为该模式下的印刷字号下限；必须严格固定字体时勿启用自动缩图适配。图像面板会依据实际折行后的正文下沿调整位置和可用高度。短语太长可提供逐面板 short_text，在 panel-map 同时保留全文及真实显示内容；须忠实保留条件、单位与结论范围。未启用该焦点模式或未要求缩图时沿用原字号。
+
+
+### 用同一测量单位的真实轨迹表达配对结果
+
+先判定估计对象：组间描述性均值差与相同单位的平均配对变化在缺失随访时可方向相反。输入同时存在独立汇总表与配对原始表时，以工单要求的分析单位选择，不凭摘要列推断配对。只有来源明确了配对键/参考与目标条件才使用本模式，不可根据行序或相近数值配对。
+
+在 result.series 内保留 ylabel、contrast={reference,target,unit,decimals}，令结果 text（和实际使用的 short_text）含 {contrast}。增加 paired，例如 {"csv":"observations.csv","id":"unit_id","condition":"phase","value":"reading","unit_column":"unit","where":{"Temperature":"25 C"},"incomplete":"complete_cases"}。无单位列时提供有来源依据的 unit_source。可配置 missing_tokens。目标图表由 paired.csv 的原始观测生成；如果同时提供 series.csv 静态组均数，它不能替代配对数据。默认遇缺失即报错，仅在来源和任务允许完整配对分析时显式选择 complete_cases。重复“单位×条件”、混用量纲、无匹配对、或要求把组间 CI/独立组相对差移用到配对设计时停止。配对分析涉及复杂加权、多时间点或推断区间时按来源专门分析。
+
+每条 SVG 线连接同一单位的实测值，主张是 mean(targetᵢ−referenceᵢ)，不是不同分母的组均数之差。右侧同时显示完整配对数/所选两个阶段出现的独立单位总数、过滤条件和缺少哪一端；完整样本的选择可能带来偏差，不得直接外推总体。panel-map.json 保留原始记录号（表头 1）、每对原值/差值、显式缺测与缺行、过滤掉的记录、源 CSV 哈希和显示值。缺席两个条件且未出现在所选原表中的计划单位不算入这个分母，应另据入组记录报告。最后打开真实 thumbnail.png 复核结论、n/N、条件和单位是否可读；图表边界/文字范围异常时据 print-check.json 修复。
+
+### 在 PDF 原论文中定位真实面板
+裁图框用旋转后显示页的左上角为原点，物理页码从 1 起。已知原面板时，可用 source_panel.figure（例如 "Fig. 1"）核对最近原生图注；更明确的 panel_anchor 提供 figure、caption、box、side，可加 subpanel={label,box}。图注裁区、分面字母和图像选区须真实对应，同页出现相同图号时提供能排除其他候选的局部位置。仅给 crop 时无法证明是所声称的图号，按坐标裁图报告再人工核对。
