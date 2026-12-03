@@ -2,6 +2,8 @@
 name: apparatus-and-route
 description: 将已给实验装置或技术路线转成可编辑的部件、接口与阶段图。
 ---
+**有起始 SVG 先走返修。** 查工单要求保留的图层、部件、端口和方向证据。若线路接错口、箭头反向或原文没报告方向，按 WORKFLOW.md 首例在原图上运行 source_edit.py。它按实际图形变换定位接口，检查最终连线两端和生效箭头。保留原图、编辑计划、可编辑结果和改动依据。仅在确需新绘时从下方工具选起点。
+
 若原材料分为标定、采样、监测或反馈工况，先区分“物理接口实际相接”与“哪种工况有实际流动或信号”。在 ports.py 的 operating_modes 中给每个工况的每条已有连接注明 active/inactive/unknown 和依据。按工况并排生成相同器件位置的真实 SVG、PDF、PNG；有证据的活动通道才带方向箭头。对图中重合的独立线，查看 ports-map.json 的 overlaps，修正不清楚的走线，或以明确原文支持的总线给它们同一标识。不得据线条相交或重合虚构设备接点。
 
 **运行入口。** 先在 /app/work 运行 python /skills/weekly-skill/case_brief.py /input /app/work/brief.json，读取真实 case、任务说明、材料、工单和列出的源文件。brief 保留原字段、数组顺序和 JSON Pointer，可按工单要求一条条核销。不要拿本 Skill 的合成示例代替案例，也不要为跑完所有辅助脚本耗尽作图/成稿时间。
@@ -13,7 +15,7 @@ description: 将已给实验装置或技术路线转成可编辑的部件、接�
 ### 首先判定工单的交付模式
 实际输入存在起始 SVG、需纠错/返修、或要求保留源图时，第一份可交付物必须由原始源文件产生。盘点 viewBox、defs/marker、组 ID、内部变换、单位、数据表和要求保持的对象。执行指定的科学修改，不能只改标题、套色或重画一张泛化流程图。若是生成题，采用材料中真实科学对象、图形语言、比较条件和测量范围，构图需回答任务问题。
 
-对有 ID 的源稿，运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。配置示例 {"protected":["unchanged-panel"],"edits":[{"id":"edge7","field":"marker-end","old":"url(#activation)","new":"url(#inhibition)","source":"材料第2段","reason":"依据原文改正调控语义"}]}。先查看真实 marker 几何并确认图例一致；只引用原 SVG 中存在的标记。线性纵轴柱高返修可用 bar={ticks:[[数据值,本地y],[数据值,本地y]],value:源表值,baseline:实际基线} 与 old={y:"原字符串",height:"原字符串"}。轴变换、对数轴或堆叠图须按实际坐标重算，不能套线性公式。脚本只执行已判定的修改；未被脚本覆盖的工单动作应直接操作 SVG（lxml/ElementTree）并留逐项差异。导出时始终以最后一次修改后的源图为唯一输入。
+原图局部文字或样式修正可用 `python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg`。例如 `{"protected":["legend"],"edits":[{"id":"channel-label","field":"text","old":"A","new":"B","source":"通道表第2行","reason":"按记录修正显示通道"}]}`。同时检查是否需改连线本身。在空工作目录运行 `python /skills/weekly-skill/repair_example.py` 可得到一套独立的普通照度显示图返修示例，含原件、证据、计划、SVG、PDF、PNG 与检查记录。正式运行只用真实工单。
 
 装置优先处理接口和流向，普通工艺路线优先处理阶段与先后；逐条解释 ports-map.json 中悬空或穿越部件的线路，核对后再导出。
 

@@ -1,3 +1,26 @@
+## 修正原 SVG 的端口与箭头
+
+先看原图与原始通道记录。对照设备编号及接口文字确认同名部件，区分物理接线、当前是否有读数、读数传递方向。证据不清时保留不确定项，不能按位置猜方向。对已有连线保留原对象和图层，在图纸坐标中指定新的折点。下例为合成的普通照度显示图，实际操作替换成工单原件。依赖 Python 3.10+、lxml、Playwright 和 Chromium，导出还需 Pillow、Poppler。PDF 取证用 pdftotext。
+
+在空目录运行 `python /skills/weekly-skill/repair_example.py` 生成输入和成品。也可用生成的输入复跑：
+```sh
+S=/skills/weekly-skill
+python "$S/source_edit.py" original.svg plan.json revised.svg
+python "$S/svg_proof.py" revised.svg proof2 --before original.svg --protect legend --dpi 300
+```
+plan.json 示意如下。OUT、A、B 是实际接口图元的 ID。材料说明 OUT 到 B，原图误接 A 且起点有箭头。目标为 B 处单箭头。
+```json
+{"protected":["probe","display","legend"],"routes":[
+ {"id":"reading","old":{"d":"M196 154H480V100H746"},"old_markers":["arrow",null,null],
+  "from":{"id":"OUT"},"to":{"id":"B"},"via":[[340,137],[340,176]],"arrow":"arrow",
+  "citation":{"file":"order.json","pointer":"/reading","quote":"Reading goes from OUT to B.","check_ports":true}}
+]}
+```
+- old 填原属性字符串。line 用 x1、y1、x2、y2，polyline 用 points，单条开放折线路径用 d。脚本重画这条线，需保留的折点也要写入 via，按根 viewBox 坐标从起点到终点依序列出。line 只能是直线。曲线、多段独立路径、动画或复杂样式应单独处理。没有独立端口图元时，只有图纸明确位置才可用部件的局部包围框比例，如 `{"id":"display","anchor":[0,0.75]}`。默认居中。
+- old_markers 是原图生效的起、中、终标记 ID，空值用 null。arrow 填原图已核准的**终点箭头** ID，方向未报告则填 null。此模式将整条线改为单向或无方向，双向线、内嵌中点符号需另做。同步检查图例和文字，不能把没有箭头解释为已断开。
+- citation.file 相对计划文件或为绝对路径，定位用 JSON pointer、CSV record 和 column、PDF 物理 page，或引用纯文本。quote 取该位置原句。若原记录本身为含 from、to、direction 的 JSON 对象，且两端使用同一组图元 ID，设置 check_ports 为 true，逐项核对端口和方向状态 reported 或 unknown。其他输入省略此开关，脚本仅核对引文。务必从材料独立判断方向与工况。
+- 打开 revised.edit-log.json，核对 before、after 中根坐标、实际端点、标记和来源摘要。脚本按最终 SVG 树在 Chromium 里回读，端点偏差超过 0.05 个根坐标单位或实际标记不符即停止。检查 PDF 和 PNG 中的实际箭头形状、遮挡、穿越、图例和保护区域。端点重合不能证明整条线路正确。若无 Chromium，按原图手工修订并记录未做自动几何检查。
+
 ## 有接口的装置图
 普通设备按真实部件及接口建模，python /skills/weekly-skill/ports.py layout.json OUT。components 每项含 id、label、source、box=[左,底,宽,高]（0–1）与 ports，如 {"id":"out","side":"R","offset":0.5,"kind":"signal","direction":"out"}。connections 每项含 id、from、to（如 sensor.out、meter.in）、source，可用 via 指定折点避开部件。物料、能量、信号各有独立线型。查看 ports-map.json 核对每个连接的实际折线、来源、接口方向和未接端口；开放端有明确依据时写 open_reason。无资料说明的管路不补线。
 

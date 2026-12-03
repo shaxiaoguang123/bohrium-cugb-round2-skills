@@ -24,7 +24,7 @@ def transform(node,field,old,new):
             if not match or match[1] not in lookup or E.QName(lookup[match[1]]).localname!="marker":raise ValueError("marker does not resolve")
         node.set(field,new)
 protected={k:digest(lookup[k]) for k in spec.get("protected",[])};audit=[]
-for op in spec["edits"]:
+for op in spec.get("edits",[]):
     node=lookup[op["id"]]
     if not op["source"].strip() or not op["reason"].strip():raise ValueError("missing source/reason")
     if "bar" in op:
@@ -37,7 +37,12 @@ for op in spec["edits"]:
         for field,v in [("y",top),("height",bottom-top)]:transform(node,field,op["old"][field],format(v,".10g"))
     else:transform(node,op["field"],op.get("old"),op["new"])
     audit.append(dict(op,after=digest(node)))
+routes=[]
+if spec.get("routes"):
+    from port_repair import repair
+    routes=repair(doc,lookup,spec["routes"],plan.parent)
+if not audit and not routes:raise ValueError("empty edit plan")
 changed=[k for k,h in protected.items() if digest(lookup[k])!=h]
 if changed:raise ValueError("protected group changed: "+str(changed))
 doc.write(str(dst),encoding="UTF-8",xml_declaration=True)
-dst.with_suffix(".edit-log.json").write_text(json.dumps(dict(source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),edits=audit,protected=protected),ensure_ascii=False,indent=2))
+dst.with_suffix(".edit-log.json").write_text(json.dumps(dict(source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),edits=audit,routes=routes,protected=protected),ensure_ascii=False,indent=2))
