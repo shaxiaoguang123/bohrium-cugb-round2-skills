@@ -11,6 +11,10 @@ plt.rcParams.update({"svg.fonttype":"none","pdf.fonttype":42,"font.family":s.get
 page_mm=s.get("size_mm")
 if page_mm and (len(page_mm)!=2 or min(page_mm)<=0):raise ValueError("size_mm must contain two positive dimensions")
 size=[v/25.4 for v in page_mm] if page_mm else s.get("size",[11,5.5])
+if s.get("layout")=="comparison":
+    from comparison import compose
+    compose(s,cfg.parent,out,size)
+    raise SystemExit(0)
 fig=plt.figure(figsize=size,layout="constrained")
 text_panels=[]
 layout=s.get("layout","columns")
@@ -62,6 +66,7 @@ for col,key in enumerate(("question","method","result","conclusion")):
     if row.get("source_panel"):
         import hashlib
         from PIL import Image
+        from io import BytesIO
         panel=row["source_panel"]
         if row.get("series") or row.get("steps"):raise ValueError("choose one visual encoding per panel")
         raw=cfg.parent/panel["file"]
@@ -69,14 +74,10 @@ for col,key in enumerate(("question","method","result","conclusion")):
             import fitz
             with fitz.open(raw) as doc:
                 number=panel["page"]
-                from panel_locator import source_crop
-                if type(number) is not int or not 1<=number<=len(doc):raise ValueError("invalid physical PDF page")
-                page=doc[number-1]
-                located=source_crop(page,panel,row["source"])
-                rect=fitz.Rect(located["crop"])
-                pixmap=page.get_pixmap(clip=rect,dpi=220,alpha=False)
-                pic=Image.frombytes("RGB",(pixmap.width,pixmap.height),pixmap.samples)
-                mapping[key]["pdf_source"]=dict(located,file=panel["file"],render_dpi=220)
+                if not 1<=number<=len(doc):raise ValueError("invalid PDF page")
+                page=doc[number-1];rect=fitz.Rect(panel["crop"])
+                if page.rotation or rect.is_empty or not page.rect.contains(rect):raise ValueError("inspect crop in unrotated PDF coordinates")
+                pic=Image.open(BytesIO(page.get_pixmap(clip=rect,dpi=220,alpha=False).tobytes("png"))).convert("RGB")
         else:
             with Image.open(raw) as original:
                 rect=panel.get("crop",[0,0,*original.size]);x,y,r,b=rect
@@ -117,17 +118,7 @@ for col,key in enumerate(("question","method","result","conclusion")):
             text.set_gid(key+"-scale-label")
             mapping[key]["scale_bar"]=dict(source=cal["source"],unit=cal["unit"],physical_length=length,
                 native_length_px=size_px,crop_extent=list(rect),position=side,line_id=line.get_gid(),label_id=text.get_gid())
-    if key=="result" and "paired" in row.get("series",{}):
-        from paired import draw_paired
-        c=row["series"]
-        if not c.get("contrast") or "{contrast}" not in visible:
-            raise ValueError("paired result needs a source-derived visible {contrast}")
-        label,pair_map,paired_chart=draw_paired(fig,ax,body,c,cfg.parent,scale_pt)
-        rendered_text=visible.replace("{contrast}",label)
-        old=text_panels[-1];text_panels[-1]=(*old[:3],rendered_text,.38)
-        body.set_text(rendered_text)
-        mapping[key].update(text=row["text"].replace("{contrast}",label),displayed_text=rendered_text,paired_audit=pair_map)
-    elif key=="result" and row.get("series"):
+    if key=="result" and row.get("series"):
         c=row["series"]
         with (cfg.parent/c["csv"]).open(encoding="utf-8-sig",newline="") as f:obs=list(csv.DictReader(f))
         vals=[float(o[c["value"]]) for o in obs]
@@ -198,15 +189,6 @@ for key,ax,body,text,floor in text_panels:
     if bounds.width>available+1 or bounds.y0<limit:review.append(key)
     mapping[key]["claim_id"]=key+"-claim"
     mapping[key]["print_lines"]=lines
-if "paired_audit" in mapping["result"]:
-    fig.canvas.draw()
-    # Validate the final chart after wrapping the headline and applying the data inset locator.
-    chart_box=paired_chart.get_window_extent(fig.canvas.get_renderer())
-    parent_box=paired_chart.get_tightbbox(fig.canvas.get_renderer())
-    result_panel=next(ax for name,ax,_,_,_ in text_panels if name=="result")
-    panel_box=result_panel.get_window_extent(fig.canvas.get_renderer())
-    if chart_box.height<fig.canvas.get_renderer().points_to_pixels(scale_pt*3.5) or parent_box.x0<panel_box.x0-2 or parent_box.x1>panel_box.x1+2:
-        review.append("result-paired-layout")
 out.mkdir(parents=True,exist_ok=True)
 for ext in ("svg","pdf","png"):fig.savefig(out/("abstract."+ext),dpi=s.get("dpi",240))
 (out/"panel-map.json").write_text(json.dumps(mapping,ensure_ascii=False,indent=2))

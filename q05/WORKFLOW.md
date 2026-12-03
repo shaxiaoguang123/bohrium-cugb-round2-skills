@@ -1,3 +1,28 @@
+## 双图比较在缩图中保持相同物理尺度
+
+适合有横纵标定的两张普通原始测量图。先确定比较对象和选区依据，例如同一标靶的中心区域。依据图像记录选择相同物理宽高。避免只挑支持结论的局部，另存原图上的裁区供复核。若缺少倍率、原图曾缩放而倍率未更新、已有尺标位于裁区或两图方法不可比，先解决这些问题。无法解决时分别说明，勿宣称同尺度。
+
+运行 `python /skills/weekly-skill/abstract.py spec.json OUT`。需 Python 3.10+、Matplotlib 3.6+、Pillow 和 PyMuPDF。以下为输入格式示意，按工单替换图像、单位、真实引文、尺寸及来源。两张图原生像素间距不同，240 × 128 µm 的视野分别需要 240 × 128 和 480 × 256 个像素。
+
+```json
+{"layout":"comparison","size_mm":[180,100],"thumbnail_px":[540,300],"thumbnail_body_px":12,
+ "question":{"text":"Are the marks larger in scan B?","citation":{"file":"study.txt","quote":"Compare mark size"}},
+ "method":{"text":"Same target at two sampling resolutions.","citation":{"file":"study.txt","quote":"same target"}},
+ "result":{"text":"The marks look similar at equal scale.","citation":{"file":"study.txt","quote":"similar apparent widths"}},
+ "conclusion":{"text":"One target only.","keep":["One target only"],"citation":{"file":"study.txt","quote":"One target only"}},
+ "comparison":{"unit":"µm","field":[240,128],"bar":50,"images":[
+   {"file":"a.png","label":"Scan A","origin_px":[160,96],"record":{"file":"images.json","pointer":"/a"}},
+   {"file":"b.png","label":"Scan B","origin_px":[40,32],"record":{"file":"images.json","pointer":"/b"}}]}}
+```
+标定记录 images.json 示意如下。若从其他格式转录，请随中间记录保存原始文件、页段、单位转换和推导。不能凭外观、DPI 或图片像素尺寸编造标定。
+```json
+{"a":{"file":"a.png","label":"Scan A","unit":"µm","units_per_pixel":[1,1]},
+ "b":{"file":"b.png","label":"Scan B","unit":"µm","units_per_pixel":[0.5,0.5]}}
+```
+- origin_px 是原图左上为零的裁区起点。只接受已正确定向的灰度或 RGB 图，物理范围必须能换算为整数像素。先以原图核对 file 和 label。标定只确定视野尺寸，不证明两图配准或样本具有代表性。
+- 用 question 作主标题，method 交代比较条件，result 给核心发现，conclusion 限定范围。citation 给原始引文和定位，支持 PDF 物理 page、JSON pointer、CSV record 与 column、纯文本。可另给 short_text 和必须同时出现在引文与可见文案的 keep 短语。不要为适配缩图删掉否定、单位和限定条件。
+- panel-map.json 按实际 SVG 对象记录来源、哈希和原生裁区。打开 crop-context.png 查看红框与原图的关系。该图供复核，主图只放经授权的科学内容。核对 abstract.svg 的图片层、文字与可编辑尺标，打开 abstract.pdf、abstract.png 和两份 thumbnail 缩图。print-check.json 记录从真实 PDF 字号换算的最小名义显示像素。它不能保证字形、颜色对比和语义正确。原始图像保留为内嵌位图，改动后重新导出。
+
 ## 单页主张与证据组合
 python /skills/weekly-skill/abstract.py abstract.json OUT 输出一页 SVG/PDF/PNG 及 panel-map.json。输入 title 与 question、method、result、conclusion 四项，各含 text、source，可选 heading。method.steps 可给最多四个有定位的步骤 {label,source}；result.series 可写 {"csv":"summary.csv","category":"group","value":"estimate","ylabel":"Error (mm)"}。结果栏从表格真实读取独立类别的估计值，SVG 图元携带记录号，可复算、更换数据重绘。不适合柱图或需误差线时改用原论文图或相应统计编码；没有数据时保留有证据的文字结果。按期刊最终宽度检查换行，长文案先压缩，禁止删科学限定词。
 
@@ -40,15 +65,3 @@ https://www.elsevier.com/researcher/author/tools-and-resources/graphical-abstrac
 
 若源显微/测量图像有真实原始横向校准，且需要重绘比例尺，在 source_panel 中填 scale_bar={"length":10,"calibration":{"length":20,"pixel_distance":100,"unit":"µm","source":"原始标定记录位置"},"position":"lower-right","color":"white"}。程序依据原生图像像素坐标计算尺长，再叠到裁剪后的图上，线与文字为独立可编辑的 SVG 元素。只在原图与标定具有同一成像像素比例时使用；已带正确比例尺时保留，不重复叠加；未知标定不能靠 DPI、PDF 像素或缩放倍率猜造。检查图内颜色对比以及尺位置是否遮挡关键对象。
 聚焦布局设置 thumbnail_px 后，按实际发刊尺寸和等比缩略图计算字号：正文至少 thumbnail_body_px（默认 10px），比例尺至少 thumbnail_scale_px（默认 9px）。body_pt 为该模式下的印刷字号下限；必须严格固定字体时勿启用自动缩图适配。图像面板会依据实际折行后的正文下沿调整位置和可用高度。短语太长可提供逐面板 short_text，在 panel-map 同时保留全文及真实显示内容；须忠实保留条件、单位与结论范围。未启用该焦点模式或未要求缩图时沿用原字号。
-
-
-### 用同一测量单位的真实轨迹表达配对结果
-
-先判定估计对象：组间描述性均值差与相同单位的平均配对变化在缺失随访时可方向相反。输入同时存在独立汇总表与配对原始表时，以工单要求的分析单位选择，不凭摘要列推断配对。只有来源明确了配对键/参考与目标条件才使用本模式，不可根据行序或相近数值配对。
-
-在 result.series 内保留 ylabel、contrast={reference,target,unit,decimals}，令结果 text（和实际使用的 short_text）含 {contrast}。增加 paired，例如 {"csv":"observations.csv","id":"unit_id","condition":"phase","value":"reading","unit_column":"unit","where":{"Temperature":"25 C"},"incomplete":"complete_cases"}。无单位列时提供有来源依据的 unit_source。可配置 missing_tokens。目标图表由 paired.csv 的原始观测生成；如果同时提供 series.csv 静态组均数，它不能替代配对数据。默认遇缺失即报错，仅在来源和任务允许完整配对分析时显式选择 complete_cases。重复“单位×条件”、混用量纲、无匹配对、或要求把组间 CI/独立组相对差移用到配对设计时停止。配对分析涉及复杂加权、多时间点或推断区间时按来源专门分析。
-
-每条 SVG 线连接同一单位的实测值，主张是 mean(targetᵢ−referenceᵢ)，不是不同分母的组均数之差。右侧同时显示完整配对数/所选两个阶段出现的独立单位总数、过滤条件和缺少哪一端；完整样本的选择可能带来偏差，不得直接外推总体。panel-map.json 保留原始记录号（表头 1）、每对原值/差值、显式缺测与缺行、过滤掉的记录、源 CSV 哈希和显示值。缺席两个条件且未出现在所选原表中的计划单位不算入这个分母，应另据入组记录报告。最后打开真实 thumbnail.png 复核结论、n/N、条件和单位是否可读；图表边界/文字范围异常时据 print-check.json 修复。
-
-### 在 PDF 原论文中定位真实面板
-裁图框用旋转后显示页的左上角为原点，物理页码从 1 起。已知原面板时，可用 source_panel.figure（例如 "Fig. 1"）核对最近原生图注；更明确的 panel_anchor 提供 figure、caption、box、side，可加 subpanel={label,box}。图注裁区、分面字母和图像选区须真实对应，同页出现相同图号时提供能排除其他候选的局部位置。仅给 crop 时无法证明是所声称的图号，按坐标裁图报告再人工核对。
