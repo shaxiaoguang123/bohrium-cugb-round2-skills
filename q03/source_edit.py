@@ -1,6 +1,6 @@
 """Patch the given source SVG with scoped old-value, legend and numerical checks."""
 import hashlib,json,math,re,sys
-from copy import deepcopy
+
 from pathlib import Path
 from lxml import etree as E
 src,plan,dst=map(Path,sys.argv[1:]);spec=json.loads(plan.read_text())
@@ -13,6 +13,50 @@ for node in doc.xpath("//*[@id]"):
     lookup[key]=node
 def digest(el):return hashlib.sha256(E.tostring(el,method="c14n",with_comments=True)).hexdigest()
 def transform(node,field,old,new):
+    # A shared symbol can appear in multiple panels. Redirect just this use.
+    if field=="href":
+        keys=[k for k in ("href","{http://www.w3.org/1999/xlink}href") if k in node.attrib]
+        if E.QName(node).localname!="use" or len(keys)!=1 or node.get(keys[0])!=old:
+            raise ValueError("expected one matching use reference")
+        for ref in (old,new):
+            if not ref.startswith("#") or ref[1:] not in lookup:
+                raise ValueError("use must point at an existing local object")
+        # Reject an indirect cycle through any nested instance.
+        seen=set()
+        pending=[lookup[new[1:]]]
+        while pending:
+            target=pending.pop()
+            if target in seen:continue
+            seen.add(target)
+            for item in target.iter():
+                if item is node:raise ValueError("cyclic use")
+                if item.tag=="{http://www.w3.org/2000/svg}use":
+                    ref=item.get("href",item.get("{http://www.w3.org/1999/xlink}href",""))
+                    if not ref.startswith("#") or ref[1:] not in lookup:raise ValueError("unresolved nested use")
+                    pending.append(lookup[ref[1:]])
+        node.set(keys[0],new)
+        return
+    if field.startswith("inline."):
+        # Preserve unrelated inline declarations. Refuse ambiguous or complex CSS.
+        prop=field[7:]
+        if prop not in {"marker-start","marker-end","fill","stroke","stroke-width","stroke-dasharray"}:
+            raise ValueError("unsupported inline property")
+        style=node.get("style","")
+        if any(t in style for t in ("/*","!",chr(34),chr(39),chr(92))):raise ValueError("inspect complex CSS manually")
+        parts=style.split(";")
+        indices=[i for i,v in enumerate(parts) if v.partition(":")[0].strip().lower()==prop]
+        if len(indices)!=1 or parts[indices[0]].partition(":")[2].strip()!=old:
+            raise ValueError("ambiguous or stale inline property")
+        if not new.strip() or any(c in new for c in ";{}!"):raise ValueError("expected a single property value")
+        if prop.startswith("marker-") and new!="none":
+            m=re.fullmatch(r"url\(#([^)]+)\)",new)
+            if not m or m[1] not in lookup or E.QName(lookup[m[1]]).localname!="marker":
+                raise ValueError("marker does not resolve")
+        parts[indices[0]]=prop+":"+new
+        node.set("style",";".join(parts))
+        # Keep a matching fallback attribute consistent for other editors.
+        if node.get(prop)==old:node.set(prop,new)
+        return
     if field=="text":
         if len(node) or node.text!=old:raise ValueError("stale or mixed text; target the tspan")
         node.text=new
@@ -27,6 +71,13 @@ protected={k:digest(lookup[k]) for k in spec.get("protected",[])};audit=[]
 for op in spec["edits"]:
     node=lookup[op["id"]]
     if not op["source"].strip() or not op["reason"].strip():raise ValueError("missing source/reason")
+    if "citation" in op:
+        from evidence import evidence,matches
+        ref=op["citation"]
+        path=plan.parent/ref["file"]
+        if not matches(ref["quote"],evidence(path,ref)):
+            raise ValueError("excerpt absent at cited location for "+op["id"])
+        op["source_sha256"]=hashlib.sha256(path.read_bytes()).hexdigest()
     if "bar" in op:
         # Linear vertical axis calibrated by two labelled ticks in this local coordinate system.
         if E.QName(node).localname!="rect":raise ValueError("bar needs rect")

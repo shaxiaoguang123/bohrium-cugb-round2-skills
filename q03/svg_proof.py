@@ -2,7 +2,7 @@
 import argparse,base64,hashlib,json,math,re,shutil,subprocess
 from pathlib import Path
 from xml.etree import ElementTree as ET
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 def inventory(path):
     data={}
@@ -71,11 +71,42 @@ def render(svg,pdf,png,dpi):
         if not ink:raise ValueError("blank rendering")
         return dict(renderer=engine,pixels=list(im.size),ink_bounds=ink)
 
+def inspect_regions(old,new,delta,plan,out):
+    """Measure rendered changes in workorder regions, including inherited/shared effects."""
+    if not isinstance(plan,list) or not plan:raise ValueError("give at least one expected change")
+    w,h=delta.size
+    mask=ImageChops.lighter(ImageChops.lighter(delta.getchannel(0),delta.getchannel(1)),delta.getchannel(2)).point(lambda v:255 if v else 0)
+    outside=mask.copy()
+    reports=[]
+    for i,item in enumerate(plan,1):
+        label=item["target"]
+        x,y,r,b=item["box"]
+        if not label.strip() or not (0<=x<r<=1 and 0<=y<b<=1):
+            raise ValueError("target and normalized left, top, right, bottom required")
+        box=(math.floor(w*x),math.floor(h*y),math.ceil(w*r),math.ceil(h*b))
+        count=mask.crop(box).histogram()[255]
+        outside.paste(0,box)
+        name="region-%02d.png"%i
+        width,height=box[2]-box[0],box[3]-box[1]
+        sheet=Image.new("RGB",(3*width+4,height+20),"white")
+        pen=ImageDraw.Draw(sheet)
+        for j,(title,im) in enumerate(zip(("Before","After","Delta"),(old,new,delta))):
+            left=j*(width+2)
+            pen.text((left,1),title,fill="black")
+            sheet.paste(im.crop(box),(left,20))
+        sheet.save(out/name)
+        reports.append(dict(target=label,box_pixels=box,changed_pixels=count,comparison=name))
+    outside.save(out/"outside.png")
+    return dict(regions=reports,outside_changed_pixels=outside.histogram()[255],
+                outside_bounds=outside.getbbox(),unchanged_targets=[v["target"] for v in reports if not v["changed_pixels"]])
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("svg",type=Path);p.add_argument("out",type=Path);p.add_argument("--before",type=Path)
     p.add_argument("--dpi",type=int,default=200);p.add_argument("--protect",action="append",default=[])
+    p.add_argument("--regions",type=Path,help="JSON list of expected visible edit areas in full-page fractions; requires --before")
     a=p.parse_args()
+    if (a.regions or a.protect) and not a.before:p.error("supply --before for edit checks")
     if a.dpi<=0:p.error("positive DPI required")
     a.out.mkdir(parents=True,exist_ok=True)
     current=inventory(a.svg);svgname=a.svg.stem
@@ -94,7 +125,10 @@ def main():
             if i0.size==i1.size:
                 delta=ImageChops.difference(i0.convert("RGB"),i1.convert("RGB"))
                 r["changed_pixel_bounds"]=delta.getbbox();delta.save(before/"difference.png")
+                if a.regions:r.update(inspect_regions(i0,i1,delta,json.loads(a.regions.read_text()),before))
             else:r["original_pixels"]=i0.size
     (a.out/"export-check.json").write_text(json.dumps(r,indent=2,ensure_ascii=False))
+    if a.regions and ("regions" not in r or r["outside_changed_pixels"] or r["unchanged_targets"]):
+        raise SystemExit("rendered edit scope mismatch; check page size, unchanged targets and outside.png")
     if r.get("protected_changes"):raise SystemExit("protected elements changed")
 if __name__=="__main__":main()

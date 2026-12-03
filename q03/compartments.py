@@ -9,8 +9,6 @@ import math,csv
 from matplotlib.colors import Normalize,to_hex
 from matplotlib.cm import ScalarMappable
 s=json.loads(Path(sys.argv[1]).read_text());out=Path(sys.argv[2])
-from evidence_links import bind_sources
-bind_sources(s,Path(sys.argv[1]).parent)
 zones=s["compartments"];ids=[z["id"] for z in zones]
 if not ids or len(set(ids))!=len(ids):raise ValueError("duplicate or missing compartment")
 groups={z:[] for z in ids}; ledger={}; patches={}
@@ -58,39 +56,7 @@ if encoding:
 plt.rcParams.update({"svg.fonttype":"none","pdf.fonttype":42,"font.family":s.get("font","DejaVu Sans")})
 entity_shapes={"gene":"round,pad=.45","protein":"round4,pad=.5","complex":"square,pad=.45","metabolite":"circle,pad=.35","other":"round,pad=.4"}
 height=max(len(g) for g in [*groups.values(),*interfaces.values()])+1
-# For dense workorders, associate concise identifiers with full evidence cards.
-detail=s.get("edge_layout","auto")
-if detail not in ("auto","clear","original"):raise ValueError("unknown edge_layout")
-clear=detail=="clear" or (detail=="auto" and len(s["edges"])>=5 and not any("bend" in e or "label_xy" in e for e in s["edges"]))
-graph_w=max(7,2.8*len(ids));graph_h=max(4,1.4*height)
-cards=[]
-if clear:
-    from clear_routes import RoutedEdges
-    for i,e in enumerate(s["edges"],1):
-        tag=f"E{i:02d}"
-        title=tag+"   "+ledger[e["from"]]["label"]+("  —  " if e["type"] in ("association","binding") else "  →  ")+ledger[e["to"]]["label"]
-        body=[e["type"]+((" · "+e["label"]) if e.get("label") else "")]
-        if e.get("condition"):body.append("Condition: "+e["condition"])
-        if e.get("evidence_level"):body.append("Evidence: "+e["evidence_level"])
-        body.append("Source: "+str(e.get("source_display",e["source"])))
-        wrap=lambda t: textwrap.wrap(t,width=40,break_on_hyphens=False) or [""]
-        cards.append((tag,wrap(title),[v for t in body for v in wrap(t)]))
-    line_count=sum(len(title)+len(body)+1.5 for _,title,body in cards)
-    fig,(ax,side)=plt.subplots(1,2,figsize=(graph_w+3.9,max(graph_h,1+line_count*.17)),
-        gridspec_kw={"width_ratios":[graph_w,3.9]},layout="constrained")
-    side.set(xlim=(0,1),ylim=(0,1));side.axis("off")
-    side.text(0,.98,s.get("evidence_title","Relation evidence"),transform=side.transAxes,va="top",fontsize=12,weight="bold",color="#203942")
-    pos=.91;step=.87/max(1,line_count)
-    for tag,title,body in cards:
-        for lines,strong in [(title,True),(body,False)]:
-            for t in lines:
-                side.text(.02,pos,t,transform=side.transAxes,va="top",fontsize=9.2 if strong else 8.8,
-                          weight="bold" if strong else "normal",color="#203942" if strong else "#384b52")
-                pos-=step
-        pos-=step*.5
-        side.plot([.02,.98],[pos,pos],color="#d7e1e0",lw=.6,transform=side.transAxes);pos-=step
-else:
-    fig,ax=plt.subplots(figsize=(graph_w,graph_h),layout="constrained")
+fig,ax=plt.subplots(figsize=(max(7,2.8*len(ids)),max(4,1.4*height)),layout="constrained")
 ax.set(xlim=(0,len(ids)),ylim=(-.45,height));ax.axis("off")
 for x,z in enumerate(zones):
     region=Rectangle((x+.02,0),.96,height-.05,facecolor="#f0f5f5" if x%2==0 else "#f5f1ea",edgecolor="#afbcbe")
@@ -147,40 +113,21 @@ def relation_style(kind,indirect):
         return "-." if indirect else ":"
     return "--" if indirect else "-"
 
-used=[];route_review=[]
-if clear:
-    unique={(e["type"],e.get("indirect",False)) for e in s["edges"]}
-    cols=max(1,min(len(unique),len(ids)*2));ax.set_ylim(-.27*(math.ceil(len(unique)/cols)+1),height)
-    fig.canvas.draw()
-    fig.set_layout_engine("none")
-    router=RoutedEdges(ax,patches,[(.015,.025),(len(ids)-.015,height-.43)])
-for edge_index,e in enumerate(s["edges"]):
+used=[]
+for e in s["edges"]:
     record(e);a,b=[patches[e[k]] for k in ("from","to")]
 
     kind=e["type"];arrow,color=styles[kind]
     if kind=="transport":
         def location(node):
             return ("interface",tuple(sorted(node["interface"]))) if "interface" in node else ("compartment",node["compartment"])
-        source_node,target_node=ledger[e["from"]],ledger[e["to"]]
-        if "entity_id" in source_node or "entity_id" in target_node or "source_root" in s:
-            if not source_node.get("entity_id") or source_node["entity_id"]!=target_node.get("entity_id"):
-                raise ValueError("transport needs the same sourced entity_id at both locations")
-            e["transport_identity"]=source_node["entity_id"]
-        elif source_node["label"]!=target_node["label"]:
-            e["identity_review"]="Legacy geometry only: verify the same cargo from the source; use entity_id on both location records."
-        if location(source_node)==location(target_node):
+        if location(ledger[e["from"]])==location(ledger[e["to"]]):
             raise ValueError("transport endpoints need distinct location records")
     indirect=e.get("indirect",False)
     if not isinstance(indirect,bool):raise ValueError("indirect must be true or false")
     style=relation_style(kind,indirect)
     u=a.get_position();v=b.get_position()
-    if clear:
-        from matplotlib.path import Path as MplPath
-        points,label_point,blocked,badge_issue=router.route(e)
-        e["drawn_route"]=points.tolist();e["figure_badge"]=cards[edge_index][0]
-        if blocked or badge_issue:route_review.append(dict(edge=e["id"],obscured_by=blocked,badge_needs_review=badge_issue))
-        patch=FancyArrowPatch(path=MplPath(points),arrowstyle=arrow,color=color,linestyle=style,mutation_scale=13,linewidth=1.6,zorder=3)
-    elif a is b:
+    if a is b:
         from matplotlib.path import Path as MplPath
         x,y=u
         bbox=a.get_bbox_patch().get_window_extent(fig.canvas.get_renderer()).transformed(ax.transData.inverted())
@@ -199,11 +146,7 @@ for edge_index,e in enumerate(s["edges"]):
     caption=[e["label"]] if e.get("label") else []
     if evidence_level:caption.append(evidence_level)
     if e.get("condition"):caption.append("condition: "+e["condition"])
-    if clear:
-        badge=ax.text(*label_point,e["figure_badge"],ha="center",va="center",fontsize=7.8,color="#172b34",zorder=5,
-               bbox={"boxstyle":"round,pad=.16","fc":"white","ec":"#799090","lw":.65})
-        badge.set_gid(e["id"]+"-label")
-    elif caption:
+    if caption:
         label=ax.annotate("\n".join(caption),e.get("label_xy",label_point),textcoords="offset points",xytext=(3,3),fontsize=8,color=color,bbox=dict(fc="white",ec="none",alpha=.90),zorder=5)
         label.set_gid(e["id"]+"-label")
     key=(kind,indirect)
@@ -226,7 +169,3 @@ for i,k in enumerate(kinds):
 out.mkdir(exist_ok=True,parents=True)
 for ext in ("svg","png","pdf"):fig.savefig(out/("figure."+ext),dpi=200)
 (out/"mechanism-map.json").write_text(json.dumps(ledger,ensure_ascii=False,indent=2))
-
-if clear:
-    (out/"route-review.json").write_text(json.dumps(dict(layout="clear",issues=route_review,edges=len(cards)),indent=2))
-    if route_review:raise SystemExit("review reported obstruction in route-review.json; revise positions and rerender")
