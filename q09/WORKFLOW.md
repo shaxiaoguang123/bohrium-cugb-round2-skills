@@ -1,4 +1,28 @@
 ## 从源稿真实迁入目标母版
+### 少量样例排成整册
+
+模板只有一张结果样例，而汇报有多页结果时，先用 slides.py 读取模板与源稿。确认哪些示例可移除、哪些本地对象要原样保留。保存 plan.json，再运行
+```sh
+S=/skills/weekly-skill
+python "$S/transfer.py" source.pptx template.pptx plan.json final.pptx
+python "$S/deck_proof.py" final.pptx preview
+```
+两页共用同一示例的参数如下。用真实页号、标题、形状 ID、槽位及页数替换。这里模板只有一张，源稿每页只有两个对象。
+```json
+{"total":2,"assemble_from":["Results sample"],"pages":[
+ {"source_page":1,"layout":1,"prototype":{"page":1,"expected_title":"Results sample"},
+  "map":[{"shape":2,"slot":0,"expected_text":"Results sample"},{"shape":3,"slot":1,"expected_text":"Replace"}],
+  "keep_shapes":[4,5],"page_number":{"id":6,"old":"p. 0","format":"p. {page}"}},
+ {"source_page":2,"layout":1,"prototype":{"page":1,"expected_title":"Results sample"},
+  "map":[{"shape":2,"slot":0,"expected_text":"Results sample"},{"shape":3,"slot":1,"expected_text":"Replace"}],
+  "keep_shapes":[4,5],"page_number":{"id":6,"old":"p. 0","format":"p. {page}"}}
+]}
+```
+- assemble_from 列出模板**全部**原始标题，允许同一 prototype.page 多次出现。输出仅保留 pages 中按顺序组装的页面。每张源页要覆盖，页码和 fit 检查均以输出顺序计算。若必须保留未列出的模板原页，请使用下方原位模式。两种模式不能混用。
+- keep_shapes 精确列出未映射且需保留的本页对象，包含背景、标识和其他锁定对象。缺少分类时停止。核查其文字，不能保留无关样例结论。可选 page_number 只改单一文字 run 中的静态页码，需核对旧值。动态页码留在模板中并检查导出。模板样例备注不带入，源稿备注按正文纯文本迁移，图片或特殊备注需另行核对。
+- 复制支持原版式、普通对象、内嵌标识图片和外部超链接。模板内置图表、内部跳页、动画、章节等需要专门处理。可先在工作副本中将占位图表替换为同位置文本容器，再映射源稿原生图表。核对每张结果页的数据表、轴界限、图号及讲解顺序，重排时同步修订受影响的交叉引用。用 final.mapping.json 对照实际输出页、样例页和保留对象，逐页记录例外。
+
+### 原位替换或空布局新增
 先对两个 PPTX 运行 slides.py 盘点。python /skills/weekly-skill/transfer.py starting.pptx target-template.pptx mapping.json adapted.pptx。mapping 示例 {"total":1,"remove_examples":["Example"],"pages":[{"source_page":1,"layout":1,"map":[{"shape":2,"slot":0},{"shape":3,"slot":1}],"omit":{}}]}。样例页要删除时提供目标模板全部样例页的准确标题；否则保留。源页每个 shape 必须有去向，故意省略需按 ID 给理由。文字按段落层级继承目标槽位，表格保留合并格，具备独立内嵌工作簿的图表保留原生 chart XML（轴刻度、误差线、系列与图例）及整份工作簿，并重绑目标包关系，图像等比适配，讲者备注迁移。图表额外格式、富文本上下标、分组、OLE 和复杂源稿须专项核对；尤其检查数据标签、对数轴及跨页编号。用实际 PDF 核对审计中每个槽位，补回原材料有依据的语义格式。
 
 分别读取源稿与目标模板，记录尺寸比例、字体主题、布局名、占位符 idx、页脚和品牌锁定区。建立源页角色到目标 layout 的映射，封面/章节/比较/结论分别选择。用目标模板作母体，把文本、图表数据、图片与讲者备注写入目标占位符；主题色与字体尽量继承。宽高比变化时等比缩放图片，重排原生图表，避免全页拉伸或截图贴页。复制表格/图表时验证数据仍可编辑，引用的 media、chart、notes、layout 关系有效。对每页列模板偏差、原因和受影响 shape，逐张核验页脚、标题对齐、裁切与字体替换。
