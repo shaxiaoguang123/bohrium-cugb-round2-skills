@@ -1,3 +1,31 @@
+## 用原表同时刷新原稿实体、局部放大和图例
+
+适用于已有 SVG 且原表提供类别或有明确分界依据的测量值。先按工单确定哪些条件和实体属于这幅图，哪些视图是同一件。找到每个实体及每个图例项的实际色块 ID 和文字 ID。缺少可编辑对象时在工作副本建立具名对象，再固定该版为重绘底稿。记录其 SHA-256。不要从现有颜色猜测类别或擅自设定阈值。
+
+```sh
+S=/skills/weekly-skill
+python "$S/source_edit.py" original.svg plan.json revised.svg
+python "$S/svg_proof.py" revised.svg proof --before original.svg --protect arrows --dpi 300
+```
+
+例如 readings.csv 列为 id,condition,value,unit。同一室温条件下有 A、B 两个实体，A 在局部图出现第二次。plan.json 如下，替换为真实来源、阈值和原稿 ID。路径相对计划文件，亦可用绝对路径。
+
+```json
+{"protected":["arrows"],"data_legend":{
+ "original_sha256":"填写固定底稿的实际SHA256","csv":"readings.csv","where":{"condition":"room"},
+ "key":"id","value":"value","unit_column":"unit","unit":"mV","basis":"工单中规定分界的具体页段",
+ "bands":[{"below":5,"code":"L","color":"#197875","swatch":"key-low","text":"low-label"},
+          {"code":"H","color":"#cf641c","swatch":"key-high","text":"high-label"}],
+ "missing":{"tokens":["NA"],"label":"Unreported","code":"?","color":"#adb2bc","swatch":"key-na","text":"na-label"},
+ "targets":{"A":[{"swatch":"a","text":"a-label"},{"swatch":"zoom","text":"zoom-label"}],
+            "B":[{"swatch":"b","text":"b-label"}]}}}
+```
+
+- 每个 below 是严格上界，等于分界时进入下一档。最后一档不填 below。零按实测值显示。仅在源表明确约定缺失记号时添加 missing。计数为当前条件下的唯一实体数，空档保留并显示零。需隐藏空档或改动图例行数时按实际工单编辑图例区域后复查。
+- 原表已有类别时，用 categories 替换 bands，去掉单位字段。每项沿用 code、color、swatch、text，另填 value 为表中真实类别，可加 label 作显示名，无需 below。未知类别会停止，请先核实原始记录。可见代码使图面不只靠颜色区分。
+- 选定条件后每个实体必须恰有一条记录。每个 swatch 指实际填色图元，text 指独立文字叶节点。脚本在原树内保留几何，按同一来源更新所有列出的实例并在 Chromium 检查生效颜色、映射文字相互重叠及出界。需 lxml、Playwright 和 Chromium。未列出的重复图、未映射注释、遮挡及印刷色彩仍须目视核对。
+- 按 revised.edit-log.json 中的原表哈希、记录号、单位、实例和分类计数逐项复查。原表修订后保持同一底稿和计划，从底稿重新运行到新文件名。若条件变化，同步处理标题、图注及连接关系。保留每次输入表快照和产物，方便比较和回退。
+
 ## 无坐标的分支与汇合流程
 从原文录入有向关系后运行 python /skills/weekly-skill/layers.py graph.json OUT。graph 与下方 nodes/edges 示例相同，可省 xy；每个对象及每条边均有 source。因果回路只在文中有依据时标 feedback=true；遗漏的环会触发 CycleError，回查原文再继续。脚本按最长前驱路径分层，把同层支路分行，自动扩大画布，交付 placed.json 和可编辑 SVG、PDF、PNG。编辑给定源图时仍走局部编辑流程。
 
@@ -37,8 +65,4 @@
 
 ### 以几何包含表达结构和层级
 仅当来源明确给出“整体—组成部分”或“类别—成员”时使用：python /skills/weekly-skill/hierarchy.py structure.json OUT。输入 root 为完整树，各项含 id、label、source；每个非根节点另给 membership_source，指向它**属于该父节点**的证据。组还可设 members（子对象列表）和 columns（每行几个子对象）；长标题可用明确换行。font 选本机覆盖任务文字的字体，dpi 依工单。例如一个仪器的“读出组件”包含“探头”和“信号表”，而测量先后或信号流向应单独用连接图表达。
-成品 hierarchy.svg 的嵌套 g、文本和边框可独立选择，叶节点及组有稳定 ID，按真实文字宽度与子分组尺寸自动排版。hierarchy-map.json 保存父 ID、成员依据及根 viewBox 的实际边界；工具从最终 SVG 导出 PDF/PNG。排版按最终 SVG 导出后端的字形墨迹实测。可从 hierarchy-map.json 的 label_measurement 与逐行基线复核。遇到缺字，请选择覆盖对应文字的本机字体；若交付要求转曲，请在最终稿目视核对字形。若同一对象参与多个关系，不可为了凑树虚构成员，可按原材料绘概念网络并复用实体标识。规范依据：[W3C SVG 2，g 分组](https://www.w3.org/TR/SVG2/struct.html#Groups)；对象层次由案例来源决定。
-
-### 移动或改变尺寸时同步返修源连接器与独立标签
-在原 SVG 上审核实际变换、连接器几何和 marker，再用同一个 edits.json 增加 attachments。edges 复用 ports_audit.py 字段：id（原生线/折线/单一开放路径）、from/to（节点 ID 和局部包围框内的比例 anchor）、marker、tolerance（根 viewBox 单位）与 source。labels 的每项含文本/组 ID、expected_text、port={id,anchor} 和 source。例如节点扩大后仍居中放置文本，port 可设 {"id":"stage-box","anchor":[0.5,0.5]}。不应随节点移动的图例、页脚和锁定区域列入 protected。运行 python /skills/weekly-skill/source_edit.py starting.svg edits.json final.svg。输入未对齐预期端口或与原文字不匹配时，请重新确认 ID 和科学关系。
-程序在离线渲染器中分别读取修改前、改节点后和全部修改后的 SVG，包含嵌套 translate/scale/rotate 等原变换。marker-start 的方向与路径绘制方向相反，需要按逻辑的来源/目标填写 from/to。以根画布求出目标端口、映射到连接器局部坐标来重绑两端，折线保持原正交靠近方向；单个三次曲线保留前后切线控制向量。独立标签保留原中心到节点参考点的根坐标偏移、字号和旋转。原先已随节点同步移动的对象无需重复移动。检查 .edit-log.json 的 before、target、after、max_gap，并从最终 SVG 实际导出 PDF/PNG、查看箭头可见性、路径是否穿过其他对象、文字是否重叠。此模式不处理闭合轮廓、椭圆弧、复合子路径或双端箭头；手工依据原图编辑这些情况。纯二次曲线共用一个控制点，两端位移不同时取两者平均并复核形状。遇 CSS 几何覆盖、外部资源或无法可信度量的节点时，嵌入可信资源并重新测量；不要用放宽容差掩盖错接。
+成品 hierarchy.svg 的嵌套 g、文本和边框可独立选择，叶节点及组有稳定 ID，按真实文字宽度与子分组尺寸自动排版。hierarchy-map.json 保存父 ID、成员依据及根 viewBox 的实际边界；工具从最终 SVG 导出 PDF/PNG。若同一对象参与多个关系，不可为了凑树虚构成员，可按原材料绘概念网络并复用实体标识。规范依据：[W3C SVG 2，g 分组](https://www.w3.org/TR/SVG2/struct.html#Groups)；对象层次由案例来源决定。
