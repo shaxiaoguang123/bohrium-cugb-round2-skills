@@ -1,3 +1,24 @@
+## 修订原柱图并从投稿成品反算数值
+
+适用场景是原图已有可编辑矩形柱、独立数字标签和单一线性轴，现有修订表，而稿件还规定栏宽、字号或分辨率。仅用于普通非负实心竖柱。带置信区间时还须同步区间，不可单独更新柱高。需要更正测点及非对称区间时见 INTERVAL-EDIT.md。
+
+在工作副本中运行 `python /skills/weekly-skill/bar_proof.py original.svg order.json OUT`。需要 Python 3.10+、lxml、Pillow、PyMuPDF、Playwright 与 Chromium，以及 Poppler 的 pdftoppm。下例仅示意参数。宽度、字号、DPI 和色彩要求必须从当前工单读取。
+```json
+{"before":"old.csv","after":"corrected.csv","where":{"mode":"room"},
+ "key":"id","value":"v","unit_column":"unit","unit":"nm","axis_title":"Optical drift (nm)",
+ "width_mm":115,"dpi":300,"min_pt":8,"protected":["axis"],
+ "ticks":[{"mark":"k0","label":"v0"},{"mark":"k10","label":"v10"},{"mark":"k20","label":"v20"},{"mark":"k30","label":"v30"}],
+ "bars":{"A":{"id":"barA","readout":"labelA","color":"#147b75"},
+         "B":{"id":"barB","readout":"labelB","color":"#147b75"},
+         "C":{"id":"barC","readout":"labelC","color":"#147b75"}}}
+```
+
+- 以计划文件为相对路径起点。按条件选择两版记录后，键必须唯一并覆盖全部列出的柱。先核对原值、原标签、单位和轴的线性关系。ticks 给至少三个实际水平短刻度线及其左侧数值文本 ID。图元应在同一根坐标系，类目为轴下方独立短词，数值为未加前后缀的十进制文本。颜色写最终预期的六位 RGB。
+- 程序保持 viewBox，按指定宽度等比设置物理页宽。从真实 PDF 读取刻度线与对应数字，用它们重新标定坐标。从 Poppler 生成的 PNG 在每根柱内取三条纵向扫描线，检查可见色带是否连续、是否从零开始、终点反算值与源值之差是否在两像素容差内。容差用于识别栅格边缘，不决定科学舍入精度。零值必须另查标签和原记录，不能凭空白判断。
+- 如果裁剪仍挡住柱顶，先检查实际 SVG 的 clip-path 及其用途。只有确认工单允许移除该柱**局部**过期裁剪时，才在对应 bars 项增加 `"remove_clip":"url(#oldCrop)","reason":"填写授权依据和原因"`。工具核对旧属性，保留共享定义和其他对象。父组裁剪、错误遮挡、复杂变换需单独处理。未通过时不要把旧输出误认作本次成功，给每版使用独立 OUT。
+- 通过后查看 figure.svg、figure.pdf、figure.png、figure.tif 和 publication.json。报告含源哈希、实际记录号、印刷刻度、三条反算值、两像素对应容差、实测宽度、最小字号、嵌入字体和文件摘要。逐项核对实际形状、标题、图例与单位。TIFF 仅为无损 LZW RGB，不保证 CMYK、ICC、透明背景或任何指定印刷标准。字体嵌入也不保证未替换，仍需按要求核对字体名及字形。
+- 堆叠柱、对数轴、断轴、图案填充、显著性括号、按像素扫描无法分离的遮挡或复杂图形应按实际模型另行复核，不能套用此几何检查。单纯检查 SVG 数值、画布尺寸或有非白像素均不能证明稿件正确。
+
 ## 重复测量和误差线
 当工单要求对独立样本绘均值和 SD/SEM 时，运行 python /skills/weekly-skill/replicates.py spec.json OUT。示意配置 {"csv":"raw.csv","group":"condition","unit_id":"sample","value":"signal","ylabel":"Signal (mV)","error":"SEM"}。每个点保存 CSV 记录号与样本 ID，每组输出 n、均值、误差和原始观测。SD 用 n−1，SEM=SD/√n，单样本组仅画观测和均值。遇同组相同样本先根据实验定义处理技术重复，禁止自动当成额外样本。配对比较、加权估计或 CI 使用案例规定方法，不套用此汇总。
 
