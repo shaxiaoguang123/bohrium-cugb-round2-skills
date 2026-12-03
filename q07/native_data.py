@@ -18,16 +18,6 @@ for order in json.loads(cfg.read_text()):
         rows=[(n,r) for n,r in enumerate(csv.DictReader(stream),1) if all(r[k]==v for k,v in order.get("where",{}).items())]
     if not rows:raise ValueError("no matching records")
     bounds=[shape.left,shape.top,shape.width,shape.height];mode=order["mode"]
-    if mode in ("patch_values","refresh"):
-        from chart_patch import patch
-        chart=shape.chart
-        patches=patch(chart,order,rows)
-        if "ylabel" in order:
-            axis=chart.value_axis
-            if not axis.has_title or axis.axis_title.text_frame.text!=order["ylabel"]:
-                axis.has_title=True;axis.axis_title.text_frame.text=order["ylabel"]
-        log.append(dict(workorder=order,source_records=[dict(record=n,values=r) for n,r in rows],result_shape=shape.shape_id,value_edits=patches))
-        continue
     if mode=="table":
         if not shape.is_placeholder or (shape.has_text_frame and shape.text.strip()):raise ValueError("use empty template placeholder")
         cols=order["columns"];new=slide.shapes.add_table(len(rows)+1,len(cols),*bounds)
@@ -43,7 +33,13 @@ for order in json.loads(cfg.read_text()):
             vals=[float(r[c["field"]]) for n,r in rows]
             if not all(map(math.isfinite,vals)):raise ValueError("nonfinite value")
             data.add_series(c["label"],vals)
-        if mode in ("column","line"):
+        if mode=="refresh":
+            chart=shape.chart
+            if len(chart.plots)!=1 or chart.chart_type not in (XL_CHART_TYPE.COLUMN_CLUSTERED,XL_CHART_TYPE.BAR_CLUSTERED,XL_CHART_TYPE.LINE) or chart._chartSpace.xpath(".//c:errBars | .//c:trendline | .//c:multiLvlStrRef"):raise ValueError("chart requires separate handling")
+            prior=[dict(label=str(s.name),values=list(s.values)) for s in chart.series]
+            if prior!=order["expected_series"]:raise ValueError("stale source chart")
+            chart.replace_data(data);new=shape
+        elif mode in ("column","line"):
             if not shape.is_placeholder or (shape.has_text_frame and shape.text.strip()):raise ValueError("use empty template placeholder")
             new=slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED if mode=="column" else XL_CHART_TYPE.LINE,*bounds,data)
             chart=new.chart;chart.has_legend=True
