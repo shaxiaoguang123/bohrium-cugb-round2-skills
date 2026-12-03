@@ -7,6 +7,12 @@ prs=Presentation(a.input)
 if not a.plan:
     print(json.dumps({"layouts":[{"index":i,"name":l.name,"slots":[[s.placeholder_format.idx,s.name] for s in l.placeholders]} for i,l in enumerate(prs.slide_layouts)],"slides":[{"page":n,"layout":s.slide_layout.name,"shapes":[[x.shape_id,x.name,x.text if x.has_text_frame else ""] for x in s.shapes]} for n,s in enumerate(prs.slides,1)]},ensure_ascii=False));raise SystemExit
 plan=json.loads(a.plan.read_text())
+if "talk" in plan:
+    if plan.get("edits"):raise ValueError("use whole-talk mode only for creation")
+    titles=[s.shapes.title.text if s.shapes.title else "" for s in prs.slides]
+    if titles!=plan["talk"]["settings"].get("remove_examples",[]):raise ValueError("confirm all sample titles or use a layout-only template")
+    for entry in list(prs.slides._sldIdLst):
+        prs.part.drop_rel(entry.rId);prs.slides._sldIdLst.remove(entry)
 for change in plan.get("edits",[]):
     page=change["page"]
     if not 1<=page<=len(prs.slides):raise ValueError("page out of range")
@@ -14,7 +20,7 @@ for change in plan.get("edits",[]):
     matches=[r for para in shape.text_frame.paragraphs for r in para.runs if r.text==change["old"]]
     if len(matches)!=1:raise ValueError("ambiguous/stale run; inspect runs and split edit")
     matches[0].text=change["new"]
-bound_pages=[]
+bound_pages=[];talk_pictures=[]
 for item in plan.get("append",[]):
     slide=prs.slides.add_slide(prs.slide_layouts[item["layout"]])
     for idx,text in item["slots"].items():slide.placeholders[int(idx)].text=text
@@ -40,12 +46,13 @@ for item in plan.get("append",[]):
             box.text_frame.text=caption;box.text_frame.paragraphs[0].font.size=Pt(pic.get("caption_pt",11))
         if pic.get("evidence_id"):
             verified.append(dict(id=pic["evidence_id"],picture_id=picture.shape_id,sha256=pic["sha256"],caption_id=box.shape_id if caption else None,caption=caption))
+    talk_pictures.append(verified)
     slide.notes_slide.notes_text_frame.text=item["notes"]
     if "source_contrast" in item:
         bound_pages.append(dict(page=len(prs.slides),title_id=slide.shapes.title.shape_id,contrast=item["source_contrast"],pictures=verified))
 if len(prs.slides)!=plan["total"]:raise ValueError("slide count differs from workorder")
 if not a.out or a.out.resolve()==a.input.resolve():raise ValueError("use separate output file")
-if not bound_pages:
+if not bound_pages and "talk" not in plan:
     prs.save(a.out)
 else:
     import tempfile,os
@@ -60,5 +67,9 @@ else:
             r=records[0]
             if hashlib.sha256(shapes[r["picture_id"]].image.blob).hexdigest()!=r["sha256"] or shapes[r["caption_id"]].text!=c["caption"]:
                 raise ValueError("source-bound picture or caption differs at save")
+        if "talk" in plan:
+            from talk import deliver
+            plan["talk"]["pictures"]=talk_pictures
+            deliver(staged,a.input,a.out,plan["talk"])
         os.replace(staged,a.out)
-    a.out.with_suffix(".bound.json").write_text(json.dumps(bound_pages,ensure_ascii=False,indent=2))
+    if bound_pages:a.out.with_suffix(".bound.json").write_text(json.dumps(bound_pages,ensure_ascii=False,indent=2))

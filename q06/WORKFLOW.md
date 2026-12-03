@@ -1,3 +1,47 @@
+## 让结果、反例和局限一起进入结论页
+
+先读完整论文、补充材料和工单。把研究问题写成听众能回答的问句。挑选回答它所必需的比较，并主动寻找让结论变窄的证据。按受众决定要先解释的变量和对照。方法页说明读图所必需的设计，结果页说明方向、单位、分母和条件，结尾同时交代反例与外推边界。区分前人工作、本文观察、作者解释与示意。把次要细节移到备注，避免靠缩字号塞进主页面。
+
+对于新建整册、使用真实模板布局的工单，先运行：
+```sh
+S=/skills/weekly-skill
+python "$S/slides.py" template.pptx > layouts.json
+python "$S/paper_assets.py" paper.pdf author.json assets
+python "$S/slides.py" template.pptx assets/deck-plan.json presentation.pptx
+python "$S/deck_proof.py" presentation.pptx proof
+```
+
+以下两页仅示意最小接口。按实际规定页数展开问题、必要方法、各条件证据、讨论与结论，选模板真实 slot。首例把研究条件和结论放进双页短报。每个 evidence 仍可使用下文的裁图、panel_anchor 和 contrast。不要把图或图注盖到证据槽。
+
+```json
+{"total":2,
+ "talk":{"audience":"Optics group","seconds":90,"reserve_seconds":15,"min_pt":16,"caption_min_pt":11,
+         "required_roles":["result","close"],"required_closing_kinds":["observation","limit"]},
+ "slides":[
+  {"role":"result","layout":1,"claim":"Drift fell in the cool room","slots":{"0":"Drift fell in the cool room"},
+   "notes":"Start by naming the reference reading.",
+   "evidence":[{"page":3,"quote":"In the cool room, drift fell from 8 nm to 5 nm.",
+    "fact":{"id":"cool","kind":"observation","line":"In the cool room, drift fell from 8 nm to 5 nm.",
+            "keep":["cool room"],"ordered_terms":["cool room","8 nm","5 nm"],"carry":true}}],
+   "speak":{"slot":1,"show":["cool"],"seconds":40,"title_keep":["cool room"],
+            "cue":"Read before and after in that order.","transition":"How broadly does this apply?",
+            "question":"Which value is the reference?","answer_from":"cool"}},
+  {"role":"close","layout":1,"claim":"Only one instrument was tested",
+   "slots":{"0":"Only one instrument was tested"},"notes":"Separate the observation from generalisation.",
+   "evidence":[{"page":5,"quote":"Only one instrument was tested.",
+    "fact":{"id":"scope","kind":"limit","line":"Only one instrument was tested.",
+            "keep":["one instrument"],"carry":true}}],
+   "speak":{"slot":1,"show":["cool","scope"],"seconds":35,
+            "cue":"Return to the opening comparison.","transition":"Invite questions about other settings.",
+            "question":"How many instruments were studied?","answer_from":"scope"}}
+ ]}
+```
+
+- talk 只用于版式新建整册。模板有样例页且确认允许移除时，在 talk.remove_examples 逐项写出全部旧标题。若设计依赖本页对象或必须保留固定页，请原位处理，勿删除这些页。运行环境需 Python 3.10+、python-pptx、PyMuPDF、Pillow、LibreOffice 的 soffice。
+- 每个 fact 绑定物理页和原句。line 是经核准的简短表述。keep 保护必须逐字保留的关键条件、否定或限定。ordered_terms 可锁住比较顺序，适合防止两个都真实存在的数字被调换。题目需要翻译、换算或按公式得出新值时，保留必要原文锚点，另行核实推导。程序检查位置与词项，不能独立判断概括是否成立。
+- speak.slot 是预留给证据的空正文占位符。show 按次序调用已经引入的事实，自动附论文物理页码。carry 为真的事实都必须进入结尾。两种条件结果相反时，两条均设为 carry。required_closing_kinds 要覆盖本篇实际需要的证据类型和边界。备注中的答疑原句由 answer_from 取得，过渡后附下一页真实标题。时间只计算计划分配，实际语速和停顿需要排练。
+- 查看 presentation.talk.json 中的页级主张、来源、时间、母版、图注、槽内实测字号和哈希。用 presentation.speaker.txt 排练，注意其中答疑材料只在被问及时使用。检查每张 PDF 页的图形、遮挡、字体和条件，再把核对后的实际结果写进工单字段。若槽位太窄，调整版式或压缩措辞，保留关键反例与限制后重新运行。两步之间须保留原论文不变。
+
 ## 从论文原页取图并组成演示稿
 先用 slides.py 读取实际模板布局。制作 author-plan.json：total 为成品页数（含保留模板页），slides 每项含 role、claim、layout、slots、notes、evidence。evidence 示例 {"page":2,"quote":"Fig. 1. Observed response","crop":[35,105,410,355],"place":{"x":1,"y":2,"width":5}}。page 为从 1 开始的物理页，crop 是页面左上为原点的 PDF 点，place 单位英寸。先浏览原页选区，连同图例刻度裁入。运行 python /skills/weekly-skill/paper_assets.py paper.pdf author-plan.json /app/work/assets，再以 slides.py TEMPLATE /app/work/assets/deck-plan.json /app/output/presentation.pptx 制作。需 PyMuPDF；无法抽字或旋转扫描页时按实际页图和 OCR 人工核对、记录不确定处。paper-map.json 记录来源、物理页与边界。锚点文字存在仅证明定位成功，还须逐一复核其支持页面主张的程度。
 

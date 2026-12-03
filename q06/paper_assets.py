@@ -47,5 +47,10 @@ for i,item in enumerate(spec["slides"],retained+1):
     if not evidence:raise ValueError(f"slide {i} missing paper evidence")
     if bound:slide["source_contrast"]=bound
     pages.append(slide);assets.append(dict(slide=i,role=item["role"],claim=bound["title"] if bound else item["claim"],evidence=evidence))
-(out/"deck-plan.json").write_text(json.dumps({"total":spec["total"],"append":pages},ensure_ascii=False,indent=2))
+deck={"total":spec["total"],"append":pages}
+if "talk" in spec:
+    from talk import bind
+    deck["talk"]=bind(spec,pages,assets,paper)
+    deck["talk"]["paper_path"]=str(paper.resolve())
+(out/"deck-plan.json").write_text(json.dumps(deck,ensure_ascii=False,indent=2))
 (out/"paper-map.json").write_text(json.dumps(assets,ensure_ascii=False,indent=2))
